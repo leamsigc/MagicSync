@@ -12,6 +12,7 @@ import { notifications } from './notifications/notifications'
 import { platformPosts, posts } from './posts/posts'
 import { reviews } from './reviews/reviews'
 import { socialMediaAccountManagers, socialMediaAccounts } from './socialMedia/socialMedia'
+import { liveSessions } from './live/live'
 import { templates, templateAssets } from './templates/templates'
 import { documents, documentChunks, chatThreads, chatMessages } from './rag/rag'
 import { pipelines, pipelineRuns, agentRuns } from './pipelines/pipelines'
@@ -35,6 +36,7 @@ export * from './business/corpus'
 export * from './posts/posts'
 export * from './reviews/reviews'
 export * from './socialMedia/socialMedia'
+export * from './live/live'
 export * from './templates/templates'
 export * from './audit/audit'
 export * from './entityDetails/entityDetails'
@@ -64,6 +66,7 @@ export * from './billing/subscription'
 // User relations - connecting to all features
 export const userRelations = relations(user, ({ many }) => ({
   businessProfiles: many(businessProfiles),
+  liveSessions: many(liveSessions),
   socialMediaAccounts: many(socialMediaAccounts),
   socialMediaAccountManagers: many(socialMediaAccountManagers),
   assets: many(assets),
@@ -88,6 +91,7 @@ export const businessProfilesRelations = relations(businessProfiles, ({ one, man
     references: [user.id]
   }),
   socialMediaAccounts: many(socialMediaAccounts),
+  liveSessions: many(liveSessions),
   assets: many(assets),
   posts: many(posts),
   reviews: many(reviews),
