@@ -95,6 +95,12 @@ relay polling/subscriber counts.
 
 ### Views / overlay
 
+The app consumes the JSON/SSE chat directly and renders its own chat panel plus
+an optional app-native **Chat overlay** graphic that is burned into the program
+and the recorded master. The HTML endpoints below are **optional**: they exist
+for OBS or a separate browser screen and are not required for app-driven
+productions.
+
 `POST /api/v1/live/sessions/:id/chat/overlay` `{ "ttlHours": 12 }`
 ```json
 { "token": "...", "expiresAt": "...", "url": "https://.../overlay/chat/<token>" }
@@ -150,8 +156,10 @@ Migration: `packages/db/db/migrations/0015_live_tables.sql`.
 1. With a connected Facebook Page, creating a destination returns a valid RTMPS
    ingest and the app publishes successfully.
 2. Comments written on the live video appear in the app's chat within the poll
-   interval and in the OBS overlay.
-3. The overlay URL works in a browser source without a MagicSync session.
+   interval and, when the app-native chat overlay is enabled, in the program and
+   the recorded master.
+3. The optional OBS overlay URL works in a browser source without a MagicSync
+   session.
 4. Ending the session stops polling and marks destinations ended.
 5. With MagicSync disconnected, the app still records and publishes manually;
    no cloud error blocks the production.
