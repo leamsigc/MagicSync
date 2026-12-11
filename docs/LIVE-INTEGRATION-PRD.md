@@ -58,6 +58,13 @@ and are token-gated.
 `POST /api/v1/live/sessions/:id/end` — status `ended`, stops the relay, marks
 destinations ended.
 
+### Accounts
+
+`GET /api/v1/live/accounts?platform=facebook` — the social accounts connected in
+MagicSync for the API key's business. Returns `{ id, platform, accountId,
+accountName, isActive, tokenExpiresAt }`; tokens are never exposed. This is the
+account picker for "where do I go live?".
+
 ### Destinations
 
 `POST /api/v1/live/sessions/:id/destinations`
@@ -134,11 +141,18 @@ Migration: `packages/db/db/migrations/0015_live_tables.sql`.
 
 ## 8. Client behavior (MagicSync Live app)
 
-- Settings → MagicSync cloud: base URL + API key (secure store), "Test
-  connection".
-- Connected: create the cloud session (metadata carries the local session id),
-  create the Facebook destination, publish with the returned ingest, show the
-  view-only chat and the overlay URL.
+- Settings → MagicSync cloud: **default base URL `https://magicsync.dev/`**, one
+  editable field so a self-hosted instance can be used; API key in the platform
+  secure store; "Test connection".
+- Creating a session/live when connected and enabled asks "Where do you want to
+  go live?": the app fetches `GET /api/v1/live/accounts`, shows the connected
+  accounts (Facebook Pages), lets the user pick one, and asks for the **live
+  title and description**. It then creates the cloud session and the Facebook
+  destination; the response's ingest (`rtmpUrl` + `streamKey`) is used to
+  publish. If no account is connected, show "Connect a Page in MagicSync" with
+  a link.
+- After publishing starts, mark the cloud session live
+  (`POST /sessions/:id/start`) so the chat relay and overlay work.
 - Not connected: local recording + manual RTMP/custom destination, chat shows
   "Connect MagicSync to see live chat". Streaming never blocks on the cloud.
 

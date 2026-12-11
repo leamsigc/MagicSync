@@ -26,6 +26,7 @@ and are gated by an opaque, expiring token.
 | GET | `/api/v1/live/sessions/:id` | Session + destinations |
 | POST | `/api/v1/live/sessions/:id/start` | Mark live, start the chat relay |
 | POST | `/api/v1/live/sessions/:id/end` | End the session and the relay |
+| GET | `/api/v1/live/accounts` | Connected accounts for the API key's business (`?platform=facebook`) — account picker |
 | GET | `/api/v1/live/sessions/:id/destinations` | List destinations (no keys) |
 | POST | `/api/v1/live/sessions/:id/destinations` | Attach a destination; Facebook creates the live video and returns the ingest once |
 | DELETE | `/api/v1/live/sessions/:id/destinations/:destinationId` | Detach |
