@@ -12,6 +12,9 @@
  * @todo [✔] Complete template structure and fix template issues
  */
 
+import { mediaUploadMachine } from '#layers/BaseShared/shared/state-machines/ui'
+import { useStateMachine } from '#layers/BaseShared/app/composables/useStateMachine'
+
 interface Props {
   businessId?: string
   accept?: string
@@ -44,7 +47,10 @@ const uploadValue = ref<File[] | null>(null)
 
 // Local state for custom drop zone
 const isDragOver = ref(false)
-const isUploading = ref(false)
+const isUploading = computed(() =>
+  uploadQueue.value.some(item => item.status === 'uploading' || item.status === 'pending'),
+)
+const flow = useStateMachine(mediaUploadMachine)
 
 // Computed
 const maxSizeBytes = computed(() => props.maxSize * 1024 * 1024)
@@ -87,31 +93,30 @@ const uploadAndReport = async (validFiles: File[]) => {
   emit('upload', validFiles)
 }
 
+const partitionFiles = (files: File[]) => {
+  const validFiles: File[] = []
+  const errors: string[] = []
+  for (const file of files) {
+    const error = validateFile(file)
+    if (error) errors.push(error)
+    else validFiles.push(file)
+  }
+  return { validFiles, errors }
+}
+
 const handleFilesUpload = async (files: File | File[] | null | undefined) => {
   const fileArray = Array.isArray(files) ? files : (files ? [files] : [])
   if (!fileArray.length) return
+  if (!flow.send('UPLOAD').ok) return
 
-  isUploading.value = true
-
-  const validFiles: File[] = []
-  const errors: string[] = []
-
-  // Validate each file
-  for (const file of fileArray) {
-    const error = validateFile(file)
-    if (error) {
-      errors.push(error)
-    } else {
-      validFiles.push(file)
-    }
-  }
+  const { validFiles, errors } = partitionFiles(fileArray)
 
   // Show errors if any
   if (errors.length > 0) {
+    flow.send('FAIL')
     emit('error', errors.join('\n'))
     // Clear invalid files from UFileUpload
     uploadValue.value = null
-    isUploading.value = false
     return
   }
 
@@ -119,13 +124,13 @@ const handleFilesUpload = async (files: File | File[] | null | undefined) => {
   if (validFiles.length > 0) {
     try {
       await uploadAndReport(validFiles)
+      flow.send('UPLOADED')
       // Clear after successful upload
       uploadValue.value = null
     } catch (error: any) {
+      flow.send('FAIL')
       emit('error', error.message || 'Upload failed')
       uploadValue.value = null
-    } finally {
-      isUploading.value = false
     }
   }
 }
@@ -137,18 +142,6 @@ const removeFromQueue = (itemId: string) => {
   // In a real implementation, we would emit an event to the parent component
   // emit('removeFromQueue', itemId)
 }
-
-// Watch for upload queue changes to determine uploading state
-watchEffect(() => {
-  const queue = uploadQueue.value // Unwrap the ref
-  const hasUploading = queue.some((item: any) =>
-    item.status === 'uploading' ||
-    item.status === 'pending'
-  )
-  const hasQueued = queue.some((item: any) => item.status === 'queued')
-
-  isUploading.value = hasUploading || hasQueued
-})
 </script>
 
 <template>

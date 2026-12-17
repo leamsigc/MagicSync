@@ -1,6 +1,8 @@
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, inArray } from 'drizzle-orm'
 import type { ServiceResponse } from '#layers/BaseShared/server/types/service.types'
+import { machineCanReach } from '#layers/BaseShared/shared/utils/state-machine'
 import { agentGoalRuns, type AgentGoalRun, type GoalRunStatus } from '#layers/BaseDB/db/schema'
+import { goalRunMachine, GOAL_RUN_STATES, type GoalRunState } from '#layers/BaseDB/db/state-machines'
 import { useDrizzle } from '#layers/BaseDB/server/utils/drizzle'
 
 export interface StartGoalRunData {
@@ -67,6 +69,7 @@ export class GoalRunService {
 
   async setStatus(runId: string, status: GoalRunStatus, data: GoalStatusData = {}): Promise<ServiceResponse<AgentGoalRun>> {
     try {
+      const allowedSources = GOAL_RUN_STATES.filter(from => machineCanReach(goalRunMachine, from, status as GoalRunState))
       const finished = status === 'completed' || status === 'failed' || status === 'cancelled'
       const [row] = await this.db.update(agentGoalRuns).set({
         status,
@@ -74,9 +77,20 @@ export class GoalRunService {
         result: data.result === undefined ? null : JSON.stringify(data.result),
         completedAt: finished ? new Date() : null,
         updatedAt: new Date(),
-      }).where(eq(agentGoalRuns.id, runId)).returning()
-      if (!row) return { success: false, error: 'Goal run not found', code: 'NOT_FOUND' }
-      return { success: true, data: row }
+      }).where(and(eq(agentGoalRuns.id, runId), inArray(agentGoalRuns.status, allowedSources))).returning()
+      if (row) return { success: true, data: row }
+      const [current] = await this.db
+        .select()
+        .from(agentGoalRuns)
+        .where(eq(agentGoalRuns.id, runId))
+        .limit(1)
+      if (!current) return { success: false, error: 'Goal run not found', code: 'NOT_FOUND' }
+      if (current.status === status) return { success: true, data: current }
+      return {
+        success: false,
+        error: `Invalid goal run transition ${current.status} -> ${status}`,
+        code: 'INVALID_TRANSITION',
+      }
     } catch {
       return { success: false, error: 'Failed to update goal run' }
     }

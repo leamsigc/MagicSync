@@ -5,6 +5,8 @@ import { useConnectionManager } from '../../../composables/connect/integrations/
 import { useBusinessManager } from '#layers/BaseShared/app/composables/useBusinessManager';
 import { $fetch } from 'ofetch';
 import { linkSocial } from '#layers/BaseAuth/lib/auth-client';
+import { devnullSetupMachine } from '#layers/BaseShared/shared/state-machines/ui';
+import { useStateMachine } from '#layers/BaseShared/app/composables/useStateMachine';
 
 const { t } = useI18n();
 const toast = useToast();
@@ -20,22 +22,23 @@ const isOpen = computed({
 
 const tab = ref<'guided' | 'stored'>('guided');
 const confirmed = ref(false);
-const generating = ref(false);
-const revoking = ref(false);
+const flow = useStateMachine(devnullSetupMachine);
+const generating = computed(() => flow.state.value === 'generating');
+const revoking = computed(() => flow.state.value === 'revoking');
 const storedKeyExists = ref(false);
 
 const githubConnected = ref(false);
-const checkingGithub = ref(false);
+const checkingGithub = computed(() => flow.state.value === 'checking');
 
 const checkGithub = async () => {
-  checkingGithub.value = true;
+  if (!flow.send('CHECK').ok) return;
   try {
     const accounts = await $fetch<any[]>('/api/v1/accounts');
     githubConnected.value = Array.isArray(accounts) && accounts.some((a) => a.providerId === 'github' || a.platform === 'github');
   } catch {
     githubConnected.value = false;
   } finally {
-    checkingGithub.value = false;
+    flow.send('CHECKED');
   }
 };
 
@@ -50,7 +53,7 @@ const connectGithub = () => {
 
 const generateKey = async () => {
   if (!confirmed.value) return;
-  generating.value = true;
+  if (!flow.send('GENERATE').ok) return;
   try {
     await $fetch('/api/v1/social-accounts/devnull/setup', {
       method: 'POST',
@@ -62,12 +65,12 @@ const generateKey = async () => {
   } catch (e: any) {
     toast.add({ title: t('stored.error', { reason: e?.data?.message || e?.message || 'unknown' }), color: 'error', icon: 'i-heroicons-x-circle' });
   } finally {
-    generating.value = false;
+    flow.send('GENERATED');
   }
 };
 
 const revokeKey = async () => {
-  revoking.value = true;
+  if (!flow.send('REVOKE').ok) return;
   try {
     await $fetch('/api/v1/social-accounts/devnull/revoke', {
       method: 'POST',
@@ -79,7 +82,7 @@ const revokeKey = async () => {
   } catch (e: any) {
     toast.add({ title: t('stored.error', { reason: e?.data?.message || e?.message || 'unknown' }), color: 'error', icon: 'i-heroicons-x-circle' });
   } finally {
-    revoking.value = false;
+    flow.send('REVOKED');
   }
 };
 </script>

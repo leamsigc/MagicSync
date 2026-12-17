@@ -1,5 +1,8 @@
 <i18n src="./publish.json"></i18n>
 <script setup lang="ts">
+import { publishDestinationMachine } from '#layers/BaseShared/shared/state-machines/ui'
+import { useStateMachine } from '#layers/BaseShared/app/composables/useStateMachine'
+
 interface Preview {
   repository: string
   framework: string
@@ -47,12 +50,15 @@ const markdownPreview = ref('')
 const artifactId = ref<string | null>(null)
 const jobId = ref<string | null>(null)
 const remoteUrl = ref<string | null>(null)
-const inspecting = ref(false)
-const previewing = ref(false)
-const preparing = ref(false)
-const publishing = ref(false)
-const verifying = ref(false)
 const fileExists = ref(false)
+
+const flow = useStateMachine(publishDestinationMachine)
+const inspecting = computed(() => flow.state.value === 'inspecting')
+const previewing = computed(() => flow.state.value === 'previewing')
+const preparing = computed(() => flow.state.value === 'preparing')
+const publishing = computed(() => flow.state.value === 'publishing')
+const verifying = computed(() => flow.state.value === 'verifying')
+const busy = computed(() => !['idle', 'done', 'error'].includes(flow.state.value))
 
 useHead({
   title: t('seo_title'),
@@ -104,7 +110,7 @@ async function handleInspect() {
     toast.add({ title: t('feedback.previewFailed', { error: 'repository required' }), icon: 'i-heroicons-x-circle', color: 'error' })
     return
   }
-  inspecting.value = true
+  if (!flow.send('INSPECT').ok) return
   fileExists.value = false
   try {
     const res = await $fetch<{ success: boolean, data?: Record<string, unknown> }>('/api/v1/publishing/destinations/inspect', {
@@ -116,12 +122,12 @@ async function handleInspect() {
   } catch (error) {
     toast.add({ title: t('feedback.inspectFailed', { error: errorMessage(error) }), icon: 'i-heroicons-x-circle', color: 'error' })
   } finally {
-    inspecting.value = false
+    flow.send('INSPECTED')
   }
 }
 
 async function handlePreview() {
-  previewing.value = true
+  if (!flow.send('PREVIEW').ok) return
   try {
     const res = await $fetch<{ success: boolean, data?: Preview }>('/api/v1/publishing/destinations/preview', {
       method: 'POST',
@@ -132,12 +138,12 @@ async function handlePreview() {
   } catch (error) {
     toast.add({ title: t('feedback.previewFailed', { error: errorMessage(error) }), icon: 'i-heroicons-x-circle', color: 'error' })
   } finally {
-    previewing.value = false
+    flow.send('PREVIEWED')
   }
 }
 
 async function handlePrepareGithub() {
-  preparing.value = true
+  if (!flow.send('PREPARE').ok) return
   fileExists.value = false
   try {
     const res = await $fetch<{ success: boolean, data?: { artifactId: string, markdown: string, preview: Preview } }>('/api/v1/publishing/destinations/prepare-github', {
@@ -160,13 +166,13 @@ async function handlePrepareGithub() {
       toast.add({ title: t('feedback.prepareFailed', { error: msg }), icon: 'i-heroicons-x-circle', color: 'error' })
     }
   } finally {
-    preparing.value = false
+    flow.send('PREPARED')
   }
 }
 
 async function handleApprove() {
   if (!artifactId.value) return
-  publishing.value = true
+  if (!flow.send('PUBLISH').ok) return
   try {
     const reviewed = await $fetch<{ success: boolean, data?: { artifact?: { version: number } } }>(`/api/v1/artifacts/${artifactId.value}/review`, {
       method: 'POST',
@@ -181,34 +187,36 @@ async function handleApprove() {
     })
     jobId.value = res.data?.jobId ?? null
     toast.add({ title: t('feedback.publishDone'), icon: 'i-heroicons-check-circle', color: 'success' })
+    flow.send('PUBLISHED')
     await handleVerify()
   } catch (error) {
     toast.add({ title: t('feedback.publishFailed', { error: errorMessage(error) }), icon: 'i-heroicons-x-circle', color: 'error' })
   } finally {
-    publishing.value = false
+    flow.send('RESET')
   }
 }
 
 async function handleVerify() {
   if (!jobId.value) return
-  verifying.value = true
+  if (flow.state.value === 'idle' && !flow.send('VERIFY').ok) return
   try {
     const res = await $fetch<{ success: boolean, data?: { verified: boolean, detail: string } }>('/api/v1/publishing/destinations/verify', {
       method: 'POST',
       body: { businessId, jobId: jobId.value },
     })
     if (res.data?.verified) {
+      flow.send('VERIFIED')
       toast.add({ title: t('feedback.verifyDone'), description: res.data.detail, icon: 'i-heroicons-check-circle', color: 'success' })
     }
   } catch (error) {
     toast.add({ title: t('feedback.verifyFailed', { error: errorMessage(error) }), icon: 'i-heroicons-x-circle', color: 'error' })
   } finally {
-    verifying.value = false
+    flow.send('RESET')
   }
 }
 
 async function handlePrepareWordpress() {
-  preparing.value = true
+  if (!flow.send('PREPARE').ok) return
   try {
     const res = await $fetch<{ success: boolean, data?: { artifactId: string } }>('/api/v1/publishing/destinations/prepare-wordpress', {
       method: 'POST',
@@ -222,7 +230,7 @@ async function handlePrepareWordpress() {
     if (statusCode === 422) toast.add({ title: t('feedback.piiBlocked', { error: msg }), icon: 'i-heroicons-x-circle', color: 'error' })
     else toast.add({ title: t('feedback.prepareFailed', { error: msg }), icon: 'i-heroicons-x-circle', color: 'error' })
   } finally {
-    preparing.value = false
+    flow.send('PREPARED')
   }
 }
 
@@ -284,8 +292,8 @@ onMounted(() => {
           <UFormField :label="t('github.titleLabel')"><UInput v-model="title" class="w-full" /></UFormField>
           <UFormField :label="t('github.brief')"><UTextarea v-model="brief" :rows="3" class="w-full" /></UFormField>
           <div class="flex flex-wrap gap-2">
-            <UButton :loading="inspecting" icon="i-heroicons-magnifying-glass" @click="handleInspect">{{ t('github.inspect') }}</UButton>
-            <UButton :loading="previewing" variant="outline" @click="handlePreview">{{ t('github.preview') }}</UButton>
+            <UButton :loading="inspecting" :disabled="busy" icon="i-heroicons-magnifying-glass" @click="handleInspect">{{ t('github.inspect') }}</UButton>
+            <UButton :loading="previewing" :disabled="busy" variant="outline" @click="handlePreview">{{ t('github.preview') }}</UButton>
           </div>
           <div v-if="inspection" class="rounded-xl bg-elevated p-3 text-xs font-mono">
             <p>Framework: {{ (inspection as Record<string, unknown>).framework }}</p>
@@ -314,17 +322,17 @@ onMounted(() => {
             <template #header><h3 class="text-sm font-semibold">Preview / Diff</h3></template>
             <pre class="whitespace-pre-wrap text-xs">{{ markdownPreview }}</pre>
             <div class="mt-3 flex gap-2">
-              <UButton :loading="publishing" color="primary" @click="handleApprove">{{ t('github.approve') }}</UButton>
+              <UButton :loading="publishing" :disabled="busy" color="primary" @click="handleApprove">{{ t('github.approve') }}</UButton>
               <UButton variant="ghost" @click="handleEdit">{{ t('github.edit') }}</UButton>
               <UButton variant="ghost" color="neutral" @click="handleCancel">{{ t('github.cancel') }}</UButton>
             </div>
           </UCard>
           <div v-else class="flex gap-2">
-            <UButton :loading="preparing" color="primary" @click="handlePrepareGithub">{{ t('github.prepare') }}</UButton>
+            <UButton :loading="preparing" :disabled="busy" color="primary" @click="handlePrepareGithub">{{ t('github.prepare') }}</UButton>
           </div>
           <div v-if="jobId" class="flex items-center gap-2 text-xs">
             <UBadge color="success">Job {{ jobId.slice(0, 8) }}</UBadge>
-            <UButton size="xs" :loading="verifying" @click="handleVerify">{{ t('github.verify') }}</UButton>
+            <UButton size="xs" :loading="verifying" :disabled="busy" @click="handleVerify">{{ t('github.verify') }}</UButton>
             <NuxtLink v-if="remoteUrl" :to="remoteUrl" target="_blank" class="text-primary underline">{{ t('jobs.pullRequest') }}</NuxtLink>
           </div>
         </div>
@@ -343,8 +351,8 @@ onMounted(() => {
           </div>
           <USelect v-model="status" :items="[{ label: 'Draft', value: 'draft' }, { label: 'Publish', value: 'publish' }]" class="w-48" />
           <div class="flex gap-2">
-            <UButton :loading="preparing" color="primary" @click="handlePrepareWordpress">{{ t('wordpress.prepare') }}</UButton>
-            <UButton v-if="artifactId" :loading="publishing" @click="handleApprove">{{ t('wordpress.publish') }}</UButton>
+            <UButton :loading="preparing" :disabled="busy" color="primary" @click="handlePrepareWordpress">{{ t('wordpress.prepare') }}</UButton>
+            <UButton v-if="artifactId" :loading="publishing" :disabled="busy" @click="handleApprove">{{ t('wordpress.publish') }}</UButton>
           </div>
           <p v-if="artifactId" class="text-xs text-muted">Artifact {{ artifactId.slice(0, 8) }} ready for approval</p>
         </div>

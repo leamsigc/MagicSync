@@ -16,6 +16,8 @@ import {
   type SubmitArtifactData,
 } from '#layers/BaseDB/db/schema'
 import { validateArtifactOutput } from '#layers/BaseDB/db/content/contracts'
+import { machineCanReachAs } from '#layers/BaseShared/shared/utils/state-machine'
+import { contentArtifactMachine, type ArtifactState } from '#layers/BaseDB/db/state-machines'
 import { useDrizzle } from '#layers/BaseDB/server/utils/drizzle'
 import { requireBusinessAccess } from '../utils/business-access'
 import { postService } from './post.service'
@@ -382,7 +384,7 @@ export class ContentArtifactService {
       if (current.data.version !== parsed.data.version) {
         return { success: false, error: 'Artifact changed since review started', code: 'VERSION_CONFLICT' }
       }
-      if (!['review_required', 'changes_requested'].includes(current.data.status)) {
+      if (!machineCanReachAs(contentArtifactMachine, current.data.status as ArtifactState, parsed.data.decision, 'human')) {
         return { success: false, error: 'Artifact is not awaiting review', code: 'VALIDATION_ERROR' }
       }
       return await this.persistReview(userId, current.data, parsed.data)

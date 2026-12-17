@@ -13,6 +13,8 @@ import {
   type UpdateAgentData,
 } from '#layers/BaseDB/db/schema'
 import { useDrizzle } from '#layers/BaseDB/server/utils/drizzle'
+import { machineCanReachAs } from '#layers/BaseShared/shared/utils/state-machine'
+import { registryEntryMachine, type RegistryEntryState } from '#layers/BaseDB/db/state-machines'
 import { requireBusinessAccess } from '../utils/business-access'
 import {
   skillRegistryService,
@@ -372,7 +374,7 @@ export class AgentRegistryService {
       if (!owned) {
         return { success: false, error: 'Agent not found', code: 'NOT_FOUND' }
       }
-      if (owned.status !== 'draft' && owned.status !== 'disabled') {
+      if (!machineCanReachAs(registryEntryMachine, owned.status as RegistryEntryState, 'active', 'human')) {
         return { success: false, error: 'Only draft or disabled agents can be published', code: 'VALIDATION_ERROR' }
       }
       const [published] = await this.db
@@ -395,7 +397,7 @@ export class AgentRegistryService {
       if (!owned) {
         return { success: false, error: 'Agent not found', code: 'NOT_FOUND' }
       }
-      if (owned.status !== 'active') {
+      if (!machineCanReachAs(registryEntryMachine, owned.status as RegistryEntryState, 'disabled', 'human')) {
         return { success: false, error: 'Only active agents can be disabled', code: 'VALIDATION_ERROR' }
       }
       const [disabled] = await this.db

@@ -58,7 +58,8 @@
     "unhead": "catalog:",
     "vue": "catalog:",
     "vue-router": "catalog:",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "@local-monorepo/live": "workspace:*"
   },
   "devDependencies": {
     "@libsql/client": "catalog:",

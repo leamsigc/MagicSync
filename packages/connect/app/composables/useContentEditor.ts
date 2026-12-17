@@ -1,3 +1,4 @@
+import { contentItemMachine } from '#layers/BaseDB/db/state-machines'
 import { contentApiError, contentApiErrorCode } from '../utils/content-api-error'
 
 /**
@@ -197,22 +198,25 @@ export function adjacentColumn(column: ContentColumnKey, direction: 1 | -1): Con
 }
 
 /**
- * Board columns each state may legally be dragged to, mirroring the server's
- * `CONTENT_ITEM_TRANSITIONS` (packages/db/.../content-board.service.ts).
+ * Board columns each state may be dragged to, derived from the state machine's
+ * `meta.boardMoves` (packages/db/db/state-machines/content-item.ts).
  *
  * The workflow is write-first: an idea has no draft to review, so Planned cannot
  * reach Approved, and a draft is only published through the artifact gate rather
- * than by dropping it on Published. The board used to advertise every adjacent
- * pair anyway, so a legal-looking drag ended in `INVALID_TRANSITION`.
+ * than by dropping it on Published.
  */
-const LEGAL_MOVE_COLUMNS: Record<string, ContentColumnKey[]> = {
-  idea: ['writing'],
-  failed: ['planned'],
-  drafting: ['planned', 'approved'],
-  review_required: ['writing'],
-  scheduled: ['published'],
-  published: ['approved'],
-}
+const BOARD_MOVES = contentItemMachine.meta.boardMoves as Record<string, string[]>
+
+const LEGAL_MOVE_COLUMNS: Record<string, ContentColumnKey[]> = Object.entries(BOARD_MOVES).reduce(
+  (table, [state, targets]) => {
+    const columns = targets
+      .map(target => columnForState(target))
+      .filter((column): column is ContentColumnKey => column !== null)
+    table[state] = [...new Set(columns)]
+    return table
+  },
+  {} as Record<string, ContentColumnKey[]>,
+)
 
 /** Whether `item` may legally land on `column` — same column is a no-op, not a move. */
 export function canMoveTo(item: Pick<ContentItemView, 'state'>, column: ContentColumnKey): boolean {

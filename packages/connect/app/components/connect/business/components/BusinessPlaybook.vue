@@ -1,6 +1,8 @@
 <i18n src="#site/app/pages/app/business/[id]/content/playbook.json"></i18n>
 <script lang="ts" setup>
 import dayjs from 'dayjs'
+import { businessPlaybookMachine } from '#layers/BaseShared/shared/state-machines/ui'
+import { useStateMachine } from '#layers/BaseShared/app/composables/useStateMachine'
 
 const props = defineProps<{ businessId: string, readonly?: boolean }>()
 
@@ -34,19 +36,20 @@ const editions = ref<PlaybookEdition[]>([])
 const editorText = ref('')
 const editingEditionId = ref<string | null>(null)
 const pageBusy = ref(true)
-const generating = ref(false)
-const saving = ref(false)
+const flow = useStateMachine(businessPlaybookMachine)
+const generating = computed(() => flow.state.value === 'generating')
+const saving = computed(() => flow.state.value === 'saving')
+const syncing = computed(() => flow.state.value === 'syncing')
+const refining = computed(() => flow.state.value === 'refining')
+const intakeSaving = computed(() => flow.state.value === 'intakeSaving')
+const exporting = computed(() => flow.state.value === 'exporting')
+const importing = computed(() => flow.state.value === 'importing')
+const migrating = computed(() => flow.state.value === 'migrating')
 const publishingId = ref<string | null>(null)
-const syncing = ref(false)
 const quizOpen = ref(false)
-const refining = ref(false)
 const quizAnswers = ref<Record<string, string>>({})
 const refinedPlaybook = ref<Record<string, unknown> | null>(null)
-const intakeSaving = ref(false)
 const rowBusyId = ref<string | null>(null)
-const exporting = ref(false)
-const importing = ref(false)
-const migrating = ref(false)
 const importInput = ref<HTMLInputElement | null>(null)
 const showAdvanced = ref(false)
 
@@ -218,7 +221,7 @@ const handleSaveIntakeDraft = async () => {
     toast.add({ title: t('quiz.needAnswers'), icon: 'i-heroicons-x-circle', color: 'error' })
     return
   }
-  intakeSaving.value = true
+  if (!flow.send('INTAKE_SAVE').ok) return
   try {
     const res = await $fetch<ServiceResult<PlaybookEdition>>(`/api/v1/business/${businessId}/playbook/intake`, {
       method: 'POST',
@@ -233,7 +236,7 @@ const handleSaveIntakeDraft = async () => {
     toast.add({ title: t('toast.intakeFailed'), description: readErrorMessage(err), icon: 'i-heroicons-x-circle', color: 'error' })
   }
   finally {
-    intakeSaving.value = false
+    flow.send('INTAKE_SAVED')
   }
 }
 
@@ -286,7 +289,7 @@ const downloadExport = (payload: unknown) => {
 }
 
 const handleExportEdition = async () => {
-  exporting.value = true
+  if (!flow.send('EXPORT').ok) return
   try {
     const res = await $fetch<{ data?: { edition?: unknown } }>(`/api/v1/business/${businessId}/playbook/export`)
     if (!res.data?.edition) throw new Error(t('toast.exportFailed'))
@@ -297,7 +300,7 @@ const handleExportEdition = async () => {
     toast.add({ title: t('toast.exportFailed'), description: readErrorMessage(err), icon: 'i-heroicons-x-circle', color: 'error' })
   }
   finally {
-    exporting.value = false
+    flow.send('EXPORTED')
   }
 }
 
@@ -318,7 +321,7 @@ const readImportFile = (file: File): Promise<unknown> => {
 const handleImportFile = async (event: Event) => {
   const file = (event.target as HTMLInputElement | null)?.files?.[0]
   if (!file) return
-  importing.value = true
+  if (!flow.send('IMPORT').ok) return
   try {
     const playbook = await readImportFile(file)
     const res = await $fetch<ServiceResult<PlaybookEdition>>(`/api/v1/business/${businessId}/playbook/import`, {
@@ -333,12 +336,12 @@ const handleImportFile = async (event: Event) => {
     toast.add({ title: t('toast.importFailed'), description: readErrorMessage(err), icon: 'i-heroicons-x-circle', color: 'error' })
   }
   finally {
-    importing.value = false
+    flow.send('IMPORTED')
   }
 }
 
 const handleMigrate = async () => {
-  migrating.value = true
+  if (!flow.send('MIGRATE').ok) return
   try {
     const res = await $fetch<ServiceResult<{ migrated: boolean, duplicate: boolean, edition: PlaybookEdition | null }>>(
       `/api/v1/business/${businessId}/playbook/migrate`,
@@ -357,12 +360,12 @@ const handleMigrate = async () => {
     toast.add({ title: t('toast.migrateFailed'), description: readErrorMessage(err), icon: 'i-heroicons-x-circle', color: 'error' })
   }
   finally {
-    migrating.value = false
+    flow.send('MIGRATED')
   }
 }
 
 const handleGenerate = async () => {
-  generating.value = true
+  if (!flow.send('GENERATE').ok) return
   try {
     const res = await $fetch<ServiceResult<PlaybookEdition>>(`/api/v1/business/${businessId}/playbook/generate`, { method: 'POST' })
     if (res.data) applyEdition(res.data)
@@ -373,7 +376,7 @@ const handleGenerate = async () => {
     toast.add({ title: t('toast.generateFailed'), description: readErrorMessage(err), icon: 'i-heroicons-x-circle', color: 'error' })
   }
   finally {
-    generating.value = false
+    flow.send('GENERATED')
   }
 }
 
@@ -395,7 +398,7 @@ const parseEditor = (): Record<string, unknown> | null => {
 const handleSaveDraft = async () => {
   const playbook = parseEditor()
   if (!playbook) return
-  saving.value = true
+  if (!flow.send('SAVE').ok) return
   try {
     const res = await $fetch<ServiceResult<PlaybookEdition>>(`/api/v1/business/${businessId}/playbook/draft`, {
       method: 'PUT',
@@ -409,7 +412,7 @@ const handleSaveDraft = async () => {
     toast.add({ title: t('toast.saveFailed'), description: readErrorMessage(err), icon: 'i-heroicons-x-circle', color: 'error' })
   }
   finally {
-    saving.value = false
+    flow.send('SAVED')
   }
 }
 
@@ -439,7 +442,7 @@ const handlePublishEdition = async (id: string) => {
 const handlePublishCurrent = () => { void handlePublishEdition(publishTargetId.value) }
 
 const handleSync = async () => {
-  syncing.value = true
+  if (!flow.send('SYNC').ok) return
   try {
     const res = await $fetch<ServiceResult<{ edition: PlaybookEdition }>>(`/api/v1/business/${businessId}/playbook/sync`, { method: 'POST' })
     if (res.data?.edition) currentEdition.value = res.data.edition
@@ -449,7 +452,7 @@ const handleSync = async () => {
     toast.add({ title: t('toast.syncFailed'), description: readErrorMessage(err), icon: 'i-heroicons-x-circle', color: 'error' })
   }
   finally {
-    syncing.value = false
+    flow.send('SYNCED')
   }
 }
 
@@ -471,7 +474,7 @@ const handleRefineQuiz = async () => {
     toast.add({ title: t('quiz.needAnswers'), icon: 'i-heroicons-x-circle', color: 'error' })
     return
   }
-  refining.value = true
+  if (!flow.send('REFINE').ok) return
   try {
     const answers = quizQuestions.value
       .filter(q => (quizAnswers.value[q.id] ?? '').trim().length > 0)
@@ -488,7 +491,7 @@ const handleRefineQuiz = async () => {
     toast.add({ title: t('quiz.refineFailed'), description: readErrorMessage(err), icon: 'i-heroicons-x-circle', color: 'error' })
   }
   finally {
-    refining.value = false
+    flow.send('REFINED')
   }
 }
 

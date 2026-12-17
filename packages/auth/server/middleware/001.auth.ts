@@ -39,8 +39,8 @@ const PUBLIC_API_PATHS = [
   '/api/v1/social-accounts/oauth-error',
 ]
 
-/** Uses its own `x-api-key` verification middleware. */
-const API_KEY_PREFIX = '/api/v1/cli'
+/** Use their own `x-api-key` verification middleware. */
+const API_KEY_PREFIXES = ['/api/v1/cli', '/api/v1/live']
 
 function matchesPrefix(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`) || (prefix.endsWith('/') && path.startsWith(prefix))
@@ -58,7 +58,7 @@ export default defineEventHandler(async (event) => {
   const path = (event.path ?? '').split('?')[0] ?? ''
   if (!path.startsWith('/api/')) return
   if (isPublicApiPath(path)) return
-  if (matchesPrefix(path, API_KEY_PREFIX)) return
+  if (API_KEY_PREFIXES.some(prefix => matchesPrefix(path, prefix))) return
 
   const log = useLogger(event)
   const user = await checkUserIsLogin(event)

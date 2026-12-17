@@ -10,6 +10,8 @@
  */
 import type { AutoReplyCampaign, AutoReplyMediaItem } from '~/composables/useAutoReply'
 import { FOLLOW_BUTTON_MAX_CHARS } from '#layers/BaseShared/utils/auto-reply-limits'
+import { autoReplyFormMachine } from '#layers/BaseShared/shared/state-machines/ui'
+import { useStateMachine } from '#layers/BaseShared/app/composables/useStateMachine'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -36,8 +38,9 @@ const presets = [
   { key: 'preset_webinar', keywords: 'WEBINAR, RSVP', dm: 'Hey {username}! Save your seat: {link1} (details: {link2})', publicReply: 'Invite sent @{username} — check DMs!' },
 ]
 
-const step = ref<'form' | 'posts'>('form')
-const saving = ref(false)
+const flow = useStateMachine(autoReplyFormMachine)
+const step = computed<'form' | 'posts'>(() => (flow.state.value === 'choosing_posts' ? 'posts' : 'form'))
+const saving = computed(() => flow.state.value === 'saving')
 const generating = ref(false)
 const accounts = ref<Array<{ id: string, accountName: string }>>([])
 const accountsLoading = ref(false)
@@ -145,7 +148,7 @@ function applyCampaign(campaign: AutoReplyCampaign) {
 }
 
 async function initialise() {
-  step.value = 'form'
+  flow.sync('editing')
   testText.value = ''
   testResult.value = null
   testRan.value = false
@@ -218,7 +221,7 @@ async function handleSubmit() {
     toast.add({ title: invalid, color: 'error' })
     return
   }
-  saving.value = true
+  if (!flow.send('SAVE').ok) return
   try {
     const payload = buildPayload()
     const saved = props.campaign
@@ -226,11 +229,11 @@ async function handleSubmit() {
       : await createCampaign(payload)
     toast.add({ title: t('saved_toast'), color: 'success' })
     emit('saved', saved)
+    flow.send('SAVED')
     handleClose()
   } catch {
     toast.add({ title: error.value || t('save_error'), color: 'error' })
-  } finally {
-    saving.value = false
+    flow.send('FAIL')
   }
 }
 
@@ -260,7 +263,7 @@ async function handleOpenPosts() {
     toast.add({ title: t('error_account'), color: 'error' })
     return
   }
-  step.value = 'posts'
+  flow.send('CHOOSE_POSTS')
   pickerSelected.value = splitList(form.postsText)
   pickerItems.value = []
   pickerLoading.value = true
@@ -281,11 +284,11 @@ function handleTogglePick(id: string) {
 
 function handleConfirmPosts() {
   form.postsText = pickerSelected.value.join(', ')
-  step.value = 'form'
+  flow.sync('editing')
 }
 
 function handleBackToForm() {
-  step.value = 'form'
+  flow.sync('editing')
 }
 
 async function handleTest() {

@@ -1,4 +1,6 @@
 import { ref, computed, watch, onMounted } from 'vue'
+import { agentChatRunMachine, type AgentChatRunEvent, type AgentChatRunState } from '#layers/BaseShared/shared/state-machines/ui'
+import { machineTransition } from '#layers/BaseShared/shared/utils/state-machine'
 import { useChatHistoryState, type ComponentState } from './useChatHistoryState'
 
 /**
@@ -20,6 +22,8 @@ export interface MessageRunState {
   title?: string
   steps: MessageRunStep[]
   approval?: { stepId: string, actions: Array<{ id: string, label: string }> } | null
+  /** Lifecycle phase; `completed`/`cancelled` remain the display flags. */
+  phase: AgentChatRunState
   completed: boolean
   cancelled?: boolean
 }
@@ -146,6 +150,18 @@ function argsSummary(args: Record<string, unknown> | undefined): string {
   return Object.entries(args).slice(0, 2).map(([key, value]) => `${key}: ${String(value).slice(0, 40)}`).join(' · ')
 }
 
+/**
+ * Move a run's phase only when the event is legal for it. An SSE stream can
+ * deliver an approval or a completion after a cancel; the machine drops it.
+ */
+function advanceRun(run: MessageRunState | undefined, event: AgentChatRunEvent): MessageRunState | null {
+  if (!run) return null
+  const result = machineTransition(agentChatRunMachine, run.phase, event, { actor: 'system' })
+  if (!result.ok) return null
+  run.phase = result.to
+  return run
+}
+
 const CHUNK_HANDLERS: Record<string, (chunk: StreamChunk, ctx: ChunkContext) => void> = {
   'message.started': (chunk, ctx) => {
     if (chunk.sessionId) ctx.onSession(chunk.sessionId)
@@ -182,14 +198,17 @@ const CHUNK_HANDLERS: Record<string, (chunk: StreamChunk, ctx: ChunkContext) => 
   },
   'run.started': (chunk, ctx) => {
     if (chunk.runId) ctx.onRun(chunk.runId)
-    ctx.message.run = {
+    const run: MessageRunState = {
       id: chunk.runId || chunk.id || generateId(),
       capability: chunk.capability,
       title: chunk.title,
       steps: (chunk.steps ?? []).map(step => ({ id: step.id, label: step.label, status: 'todo' as const })),
       approval: null,
+      phase: 'idle',
       completed: false,
     }
+    advanceRun(run, 'START')
+    ctx.message.run = run
   },
   'step.completed': (chunk, ctx) => {
     const run = ctx.message.run
@@ -208,17 +227,17 @@ const CHUNK_HANDLERS: Record<string, (chunk: StreamChunk, ctx: ChunkContext) => 
     })
   },
   'approval.required': (chunk, ctx) => {
-    const run = ctx.message.run
+    const run = advanceRun(ctx.message.run, 'APPROVAL_REQUIRED')
     if (!run) return
     run.approval = { stepId: chunk.stepId || '', actions: chunk.actions ?? [] }
   },
-  'run.completed': (chunk, ctx) => {
-    const run = ctx.message.run
+  'run.completed': (_chunk, ctx) => {
+    const run = advanceRun(ctx.message.run, 'COMPLETE')
     if (!run) return
     run.completed = true
   },
-  'run.cancelled': (chunk, ctx) => {
-    const run = ctx.message.run
+  'run.cancelled': (_chunk, ctx) => {
+    const run = advanceRun(ctx.message.run, 'CANCEL')
     if (!run) return
     run.cancelled = true
     run.completed = true
@@ -527,6 +546,7 @@ body: JSON.stringify({
       id: metadata.runId,
       steps,
       approval: null,
+      phase: metadata.cancelled === true ? 'cancelled' : metadata.status === 'completed' ? 'done' : 'streaming',
       completed: metadata.status === 'completed',
       cancelled: metadata.cancelled === true,
     }

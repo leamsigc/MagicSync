@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import { and, desc, eq } from 'drizzle-orm'
 import type { H3Event } from 'h3'
 import { useDrizzle } from '#layers/BaseDB/server/utils/drizzle'
+import { machineTransition } from '#layers/BaseShared/shared/utils/state-machine'
+import { publishJobMachine, type PublishJobState } from '#layers/BaseDB/db/state-machines'
 import { encryptSecret, revealSecret } from '#layers/BaseDB/server/utils/publish-crypto'
 import { validatePublicSiteUrl } from '#layers/BaseDB/server/utils/url-allowlist'
 import { businessProfileService } from './business-profile.service'
@@ -740,8 +742,9 @@ export class PublishingService {
       const loaded = await this.loadJobForExecute(userId, jobId, event)
       if (!loaded.success) return loaded
       const { job, connection } = loaded.data
-      if (job.status !== 'queued' && job.status !== 'failed' && job.status !== 'conflict') {
-        return { success: false, error: `Job cannot run from status '${job.status}'`, code: 'VALIDATION_ERROR' }
+      const execute = machineTransition(publishJobMachine, job.status as PublishJobState, 'EXECUTE')
+      if (!execute.ok) {
+        return { success: false, error: `Job cannot run from status '${job.status}'`, code: execute.code }
       }
       // Re-gate approval at execution time: the exact version must still hold.
       if (!job.artifactId || job.artifactVersion === null) {
@@ -782,8 +785,9 @@ export class PublishingService {
     try {
       const loaded = await this.loadJobForExecute(userId, jobId, event)
       if (!loaded.success) return loaded
-      if (loaded.data.job.status !== 'failed' && loaded.data.job.status !== 'conflict') {
-        return { success: false, error: 'Only failed jobs can be retried', code: 'VALIDATION_ERROR' }
+      const retry = machineTransition(publishJobMachine, loaded.data.job.status as PublishJobState, 'RETRY')
+      if (!retry.ok) {
+        return { success: false, error: 'Only failed jobs can be retried', code: retry.code }
       }
       return await this.executeJob(userId, jobId, event)
     } catch {

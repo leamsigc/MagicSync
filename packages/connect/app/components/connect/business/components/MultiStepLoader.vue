@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { onUnmounted, ref, watch } from "vue";
+import { onboardingLoaderMachine } from '#layers/BaseShared/shared/state-machines/ui'
+import { useStateMachine } from '#layers/BaseShared/app/composables/useStateMachine'
 
 export interface Step {
   text: string; // Display text for the step
@@ -37,7 +39,13 @@ const emit = defineEmits<{
 
 const currentState = ref(0);
 const stepStartTime = ref(Date.now());
-const isLastStepComplete = ref(false);
+/**
+ * The loader's lifecycle. `currentState` stays a cursor (a step index); the
+ * machine answers whether the run is idle, moving or finished, so
+ * `isLastStepComplete` is no longer a flag that can disagree with the step.
+ */
+const flow = useStateMachine(onboardingLoaderMachine);
+const isLastStepComplete = computed(() => flow.state.value === 'complete');
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let currentTimer: any = null;
 
@@ -60,7 +68,7 @@ async function proceedToNextStep() {
     emit("state-change", currentState.value);
     processCurrentStep();
   } else {
-    isLastStepComplete.value = true;
+    flow.send('COMPLETE');
     emit("complete");
   }
 }
@@ -96,7 +104,7 @@ watch(
       currentTimer = null;
     }
     currentState.value = Math.max(0, Math.min(step, props.steps.length));
-    isLastStepComplete.value = currentState.value >= props.steps.length;
+    flow.sync(currentState.value >= props.steps.length ? 'complete' : 'running');
   },
 );
 
@@ -123,7 +131,7 @@ watch(
     if (newLoading) {
       currentState.value = 0;
       stepStartTime.value = Date.now();
-      isLastStepComplete.value = false;
+      flow.send('START');
       // In externally-controlled mode the backend advances the steps
       if (props.activeStep === null || props.activeStep === undefined) {
         processCurrentStep();

@@ -19,9 +19,18 @@ import {
 } from '#layers/BaseDB/db/schema'
 import { useDrizzle } from '#layers/BaseDB/server/utils/drizzle'
 import { requireBusinessAccess } from '../utils/business-access'
+import { machineCanReach, machineTransition } from '#layers/BaseShared/shared/utils/state-machine'
+import {
+  AGENT_FORBIDDEN_TARGETS as MACHINE_AGENT_FORBIDDEN_TARGETS,
+  CONTENT_ITEM_STATES,
+  contentItemMachine,
+} from '#layers/BaseDB/db/state-machines'
 
 // Content Pipeline Overhaul state machine (6 states + archived). Agents may
 // advance a card up to review_required; scheduled/published/archived are human-only.
+//
+// The table lives in `db/state-machines/content-item.ts`; the exports below are
+// derived from it for existing callers.
 //
 // Two extra user-driven backward drags exist for the kanban board (PRD
 // content-board overhaul §1.1):
@@ -31,30 +40,26 @@ import { requireBusinessAccess } from '../utils/business-access'
 // review_required -> scheduled -> published, so `artifactGate` still guards
 // them. `review_required -> published` deliberately stays illegal: publishing
 // only ever happens through the artifact-approved `content.publish` path.
-export const CONTENT_ITEM_TRANSITIONS: Record<ContentItemState, ContentItemState[]> = {
-  idea: ['drafting', 'failed', 'archived'],
-  drafting: ['idea', 'review_required', 'failed'],
-  review_required: ['drafting', 'scheduled', 'failed'],
-  scheduled: ['published', 'failed'],
-  published: ['review_required', 'archived'],
-  failed: ['idea', 'archived'],
-  archived: [],
-}
+export const CONTENT_ITEM_TRANSITIONS: Record<ContentItemState, ContentItemState[]> =
+  CONTENT_ITEM_STATES.reduce((table, from) => {
+    table[from] = CONTENT_ITEM_STATES.filter(to => machineCanReach(contentItemMachine, from, to))
+    return table
+  }, {} as Record<ContentItemState, ContentItemState[]>)
 
-export const AGENT_FORBIDDEN_TARGETS: ContentItemState[] = ['scheduled', 'published', 'archived']
+export const AGENT_FORBIDDEN_TARGETS: ContentItemState[] = [...MACHINE_AGENT_FORBIDDEN_TARGETS]
 
 export function isValidTransition(from: ContentItemState, to: ContentItemState): boolean {
   return (CONTENT_ITEM_TRANSITIONS[from] ?? []).includes(to)
 }
 
 export function validateTransition(from: ContentItemState, to: ContentItemState, actorKind: ContentActorKind): { error: string, code: string } | null {
-  if (!isValidTransition(from, to)) {
-    return { error: `Invalid transition ${from} -> ${to}`, code: 'INVALID_TRANSITION' }
-  }
-  if (actorKind === 'agent' && AGENT_FORBIDDEN_TARGETS.includes(to)) {
+  const actor = actorKind === 'agent' ? 'agent' : 'human'
+  const result = machineTransition(contentItemMachine, from, 'MOVE', { actor, to })
+  if (result.ok) return null
+  if (result.code === 'HUMAN_ACTION_REQUIRED') {
     return { error: `Agent cannot move a card to ${to}; human approval is required`, code: 'HUMAN_ACTION_REQUIRED' }
   }
-  return null
+  return { error: `Invalid transition ${from} -> ${to}`, code: 'INVALID_TRANSITION' }
 }
 
 export interface ContentItemCreateData {

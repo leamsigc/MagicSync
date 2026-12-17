@@ -5,6 +5,8 @@ import { useBusinessManager } from '#layers/BaseShared/app/composables/useBusine
 import { useSocialMediaManager } from '#layers/BaseShared/app/composables/UseSocialMediaManager'
 import type { Asset } from '#layers/BaseDB/db/schema'
 import { parseCsvFile, convertCsvToString } from '#layers/BaseBulkScheduler/utils/csvParser'
+import { csvImportMachine } from '#layers/BaseShared/shared/state-machines/ui'
+import { useStateMachine } from '#layers/BaseShared/app/composables/useStateMachine'
 
 const { t } = useI18n()
 const { importFromCsv, isLoading } = useBulkScheduler()
@@ -22,6 +24,7 @@ const router = useRouter()
 const toast = useToast()
 
 const currentStep = ref(1)
+const flow = useStateMachine(csvImportMachine)
 const selectedFile = ref<File | null>(null)
 const selectedPlatforms = ref<string[]>([])
 const dateRange = ref<{ startDate: Date; endDate: Date } | null>(null)
@@ -75,6 +78,7 @@ const isoToDatetimeLocal = (iso: string | Date | null | undefined): string => {
 }
 
 const handleFileSelected = async (file: File) => {
+  if (!flow.send('UPLOAD').ok) return
   selectedFile.value = file
   try {
     const result = await parseCsvFile(file)
@@ -85,8 +89,10 @@ const handleFileSelected = async (file: File) => {
         scheduled_time: isoToDatetimeLocal(post.scheduledAt),
         comments: Array.isArray(post.comment) ? post.comment.join(';') : ''
       } satisfies CsvRow));
+      flow.send('UPLOADED')
       currentStep.value = 2
     } else {
+      flow.send('FAIL')
       toast.add({
         title: t('errors.csvParseError'),
         description: result.errors?.join(', ') || t('errors.csvParseUnknown'),
@@ -95,6 +101,7 @@ const handleFileSelected = async (file: File) => {
       })
     }
   } catch {
+    flow.send('FAIL')
     toast.add({
       title: t('errors.csvParseError'),
       icon: 'i-heroicons-x-circle',
@@ -109,6 +116,7 @@ const handleAiGenerated = (rows: Array<{ content: string; image_url: string; sch
     scheduled_time: isoToDatetimeLocal(r.scheduled_time)
   }))
   showAiModal.value = false
+  flow.send('ROWS_READY')
   currentStep.value = 2
 }
 
@@ -164,6 +172,7 @@ const closeAssetSelector = () => {
 }
 
 const returnToStepOne = () => {
+  if (!flow.send('BACK').ok) return
   currentStep.value = 1
 }
 
@@ -183,6 +192,7 @@ const handleImport = async () => {
   if (!selectedBusinessId.value || selectedPlatforms.value.length === 0 || csvRows.value.length === 0) {
     return
   }
+  if (!flow.send('SUBMIT').ok) return
 
   const exportRows = csvRows.value.map(r => ({
     ...r,
@@ -208,8 +218,10 @@ const handleImport = async () => {
       allAssets
     )
 
+    flow.send('SUBMITTED')
     router.push('/app/bulk-scheduler')
   } catch (error) {
+    flow.send('FAIL')
     log.error({ message: 'Import failed', error: String(error) })
   }
 }

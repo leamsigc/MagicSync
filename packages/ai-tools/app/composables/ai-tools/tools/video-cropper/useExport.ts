@@ -10,6 +10,8 @@ import {
 import { computeTrimEnd, getActiveCue, drawCue } from './subtitles'
 import { mixAudio, type MixedPcm } from './audioMix'
 import { muxVideoWithAudio } from './muxExport'
+import { videoExportMachine, type VideoExportState } from '#layers/BaseShared/shared/state-machines/ui'
+import { machineCanReach } from '#layers/BaseShared/shared/utils/state-machine'
 
 // ── Module-level singleton state ──────────────────────────────────
 
@@ -28,6 +30,17 @@ const exportProgress = ref<ExportProgress>({
   estimatedTimeRemaining: 0,
 })
 const isExporting = computed(() => exportProgress.value.status === 'processing')
+
+/**
+ * The single writer for `exportProgress.status`. A worker message that arrives
+ * after the export finished (a late `error` after `complete`) is dropped instead
+ * of overwriting the outcome.
+ */
+function applyExportStatus(patch: Partial<ExportProgress> & { status: ExportProgress['status'] }): void {
+  const from = exportProgress.value.status as VideoExportState
+  if (!machineCanReach(videoExportMachine, from, patch.status as VideoExportState)) return
+  exportProgress.value = { ...exportProgress.value, ...patch }
+}
 
 function interpolateCropBox(
   time: number,
@@ -252,7 +265,7 @@ async function runExportWorker(
         exportProgress.value = { ...exportProgress.value, ...msg.progress, percentage: scaled }
         onProgress(scaled, msg.progress.elapsedTime / 1000)
       } else if (msg.type === 'complete') {
-        exportProgress.value = { ...exportProgress.value, status: 'completed', statusText: 'Completed successfully!', percentage: 100 }
+        applyExportStatus({ status: 'completed', statusText: 'Completed successfully!', percentage: 100 })
         resolve({ blob: msg.blob, videoOnly: false })
         cleanupWorker()
       } else if (msg.type === 'pass1') {
@@ -260,18 +273,18 @@ async function runExportWorker(
         resolve({ blob: msg.blob, videoOnly: true })
         cleanupWorker()
       } else if (msg.type === 'cancelled') {
-        exportProgress.value = { ...exportProgress.value, status: 'idle', statusText: '' }
+        applyExportStatus({ status: 'idle', statusText: '' })
         resolve(null)
         cleanupWorker()
       } else if (msg.type === 'error') {
-        exportProgress.value = { ...exportProgress.value, status: 'failed', statusText: msg.error, error: msg.error }
+        applyExportStatus({ status: 'failed', statusText: msg.error, error: msg.error })
         resolve(null)
         cleanupWorker()
       }
     }
 
     worker.onerror = (err) => {
-      exportProgress.value = { ...exportProgress.value, status: 'failed', statusText: err.message || 'Unknown worker error', error: err.message || 'Unknown worker error' }
+      applyExportStatus({ status: 'failed', statusText: err.message || 'Unknown worker error', error: err.message || 'Unknown worker error' })
       resolve(null)
       cleanupWorker()
     }
@@ -304,13 +317,13 @@ async function runMux(videoOnlyBlob: Blob, pcm: MixedPcm, fps: number): Promise<
       exportProgress.value = { ...exportProgress.value, statusText, percentage: 90 + Math.round(pct * 0.1) }
     }, () => muxCancelled)
     if (muxCancelled) {
-      exportProgress.value = { status: 'idle', statusText: '', processedFrames: 0, totalFrames: 0, percentage: 0, elapsedTime: 0, estimatedTimeRemaining: 0 }
+      applyExportStatus({ status: 'idle', statusText: '', processedFrames: 0, totalFrames: 0, percentage: 0, elapsedTime: 0, estimatedTimeRemaining: 0 })
       return null
     }
     return blob
   } catch (err: any) {
     if (muxCancelled) {
-      exportProgress.value = { status: 'idle', statusText: '', processedFrames: 0, totalFrames: 0, percentage: 0, elapsedTime: 0, estimatedTimeRemaining: 0 }
+      applyExportStatus({ status: 'idle', statusText: '', processedFrames: 0, totalFrames: 0, percentage: 0, elapsedTime: 0, estimatedTimeRemaining: 0 })
       return null
     }
     throw err
@@ -331,7 +344,7 @@ async function runExport(
   audioTracks: CustomAudioTrack[],
   onProgress: (pct: number, processedTime: number) => void,
 ): Promise<Blob | null> {
-  exportProgress.value = { ...exportProgress.value, status: 'processing', statusText: 'Analyzing source tracks...', percentage: 0 }
+  applyExportStatus({ status: 'processing', statusText: 'Analyzing source tracks...', percentage: 0 })
 
   try {
     const exportDuration = computeTrimEnd(layers, videoMetadata.duration)
@@ -370,10 +383,10 @@ async function runExport(
     }
 
     if (!result) return null
-    exportProgress.value = { ...exportProgress.value, status: 'completed', statusText: 'Completed successfully!', percentage: 100 }
+    applyExportStatus({ status: 'completed', statusText: 'Completed successfully!', percentage: 100 })
     return result
   } catch (err: any) {
-    exportProgress.value = { ...exportProgress.value, status: 'failed', statusText: err.message || 'Export failed', error: err.message || 'Export failed' }
+    applyExportStatus({ status: 'failed', statusText: err.message || 'Export failed', error: err.message || 'Export failed' })
     return null
   }
 }
@@ -388,7 +401,7 @@ function cancelExport() {
     worker.terminate()
     worker = null
   }
-  exportProgress.value = { status: 'idle', statusText: '', processedFrames: 0, totalFrames: 0, percentage: 0, elapsedTime: 0, estimatedTimeRemaining: 0 }
+  applyExportStatus({ status: 'idle', statusText: '', processedFrames: 0, totalFrames: 0, percentage: 0, elapsedTime: 0, estimatedTimeRemaining: 0 })
 }
 
 function cleanupWorker() {

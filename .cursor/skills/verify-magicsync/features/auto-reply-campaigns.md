@@ -21,6 +21,8 @@ it, and then watches sends, skips, failures, and link clicks.
 - `autoreply-clicks` shows a per-link click count on the campaign card, and a total with click-through rate on the detail page.
 - `autoreply-toggle` disables a campaign so it stops sending.
 - `autoreply-delete` removes a campaign.
+- `autoreply-logs` reads the detail page activity log: friendly action and reason labels instead of raw codes.
+- `autoreply-logs-tooltip` hovers a reason to explain what happened and when it can happen again.
 - `autoreply-webhooks` shows the Meta callback URL and a subscribe control per page.
 
 ## How to get to it (user POV)

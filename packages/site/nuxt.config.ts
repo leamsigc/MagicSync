@@ -240,6 +240,7 @@ export default defineNuxtConfig({
     '@local-monorepo/tools',
     '@local-monorepo/scheduler',
     '@local-monorepo/connect',
+    '@local-monorepo/live',
     '@local-monorepo/templates',
     '@local-monorepo/bulk-scheduler',
     '@local-monorepo/ai-tools',

@@ -11,6 +11,8 @@
  * @version 0.0.1
  */
 import type { CollectionTableColumn } from '#layers/BaseUI/app/utils/collection'
+import { teamInviteMachine } from '#layers/BaseShared/shared/state-machines/ui'
+import { useStateMachine } from '#layers/BaseShared/app/composables/useStateMachine'
 
 const props = defineProps<{
   businessId: string
@@ -68,7 +70,8 @@ const inviteMode = ref<'single' | 'bulk'>('single')
 const inviteEmail = ref('')
 const inviteEmails = ref('')
 const inviteRole = ref<string>('member')
-const sending = ref(false)
+const flow = useStateMachine(teamInviteMachine)
+const sending = computed(() => flow.state.value === 'inviting')
 const sentLinks = ref<{ email: string, acceptUrl: string }[]>([])
 
 // Only owner / member are assignable. `admin` is never offered here — platform
@@ -330,7 +333,7 @@ async function sendInvites() {
   const emails = parsedEmails()
   if (!emails.length) return
 
-  sending.value = true
+  if (!flow.send('INVITE').ok) return
   try {
     const response = await $fetch<{ invitations: { email: string, acceptUrl: string }[] }>(
       `/api/v1/business/${props.businessId}/invite`,
@@ -339,12 +342,11 @@ async function sendInvites() {
     sentLinks.value = response.invitations ?? []
     toast.add({ title: t('team.invited'), description: t('team.invitedCount', { count: sentLinks.value.length }), color: 'success' })
     await loadTeam()
+    flow.send('INVITED')
   }
   catch (error) {
     toast.add({ title: t('states.error'), description: extractError(error), color: 'error' })
-  }
-  finally {
-    sending.value = false
+    flow.send('FAIL')
   }
 }
 </script>

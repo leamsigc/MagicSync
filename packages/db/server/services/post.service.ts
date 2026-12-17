@@ -10,6 +10,14 @@ import { and, eq, exists, gte, inArray, lt, lte, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { assets, businessProfiles, member, organization, platformPosts, posts, socialMediaAccounts } from '#layers/BaseDB/db/schema'
 import { parseJsonObject, toJsonString } from '#layers/BaseShared/utils/json'
+import { machineCanReach } from '#layers/BaseShared/shared/utils/state-machine'
+import {
+  platformPostMachine,
+  postMachine,
+  POST_STATES,
+  type PlatformPostState,
+  type PostState,
+} from '#layers/BaseDB/db/state-machines'
 import { useDrizzle } from '#layers/BaseDB/server/utils/drizzle'
 import { ValidationError } from './types'
 import { businessAccessService } from './business-access.service'
@@ -732,6 +740,14 @@ export class PostService implements PostServiceType {
           return { success: false, error: 'Post not found' }
         }
 
+        if (data.status && !machineCanReach(postMachine, existingPost.status as PostState, data.status)) {
+          return {
+            success: false,
+            error: `Invalid post transition ${existingPost.status} -> ${data.status}`,
+            code: 'INVALID_TRANSITION',
+          }
+        }
+
         const updateData = this.buildPostUpdateData(data)
         const [updated] = await tx
           .update(posts)
@@ -750,6 +766,7 @@ export class PostService implements PostServiceType {
 
   async updateStatus(id: string, userId: string, status: 'pending' | 'published' | 'failed'): Promise<ServiceResponse<Post>> {
     try {
+      const allowedSources = POST_STATES.filter(from => machineCanReach(postMachine, from, status))
       const updateData: Record<string, unknown> = {
         status,
         updatedAt: dayjs.utc().toDate()
@@ -763,11 +780,27 @@ export class PostService implements PostServiceType {
       const [updated] = await this.db
         .update(posts)
         .set(updateData)
-        .where(and(eq(posts.id, id), eq(posts.userId, userId)))
+        .where(and(
+          eq(posts.id, id),
+          eq(posts.userId, userId),
+          inArray(posts.status, allowedSources),
+        ))
         .returning()
 
       if (!updated) {
-        return { success: false, error: 'Post not found', code: 'NOT_FOUND' }
+        const [current] = await this.db
+          .select({ status: posts.status })
+          .from(posts)
+          .where(and(eq(posts.id, id), eq(posts.userId, userId)))
+          .limit(1)
+        if (!current) {
+          return { success: false, error: 'Post not found', code: 'NOT_FOUND' }
+        }
+        return {
+          success: false,
+          error: `Invalid post transition ${current.status} -> ${status}`,
+          code: 'INVALID_TRANSITION',
+        }
       }
       return { success: true, data: updated }
     } catch {
@@ -839,6 +872,24 @@ export class PostService implements PostServiceType {
   // Platform post management
   async updatePlatformPost(id: string, data: Partial<CreatePlatformPostData>): Promise<ServiceResponse<PlatformPost>> {
     try {
+      if (data.status) {
+        const [current] = await this.db
+          .select({ status: platformPosts.status })
+          .from(platformPosts)
+          .where(eq(platformPosts.id, id))
+          .limit(1)
+        if (!current) {
+          return { success: false, error: 'Platform post not found', code: 'NOT_FOUND' }
+        }
+        if (!machineCanReach(platformPostMachine, current.status as PlatformPostState, data.status as PlatformPostState)) {
+          return {
+            success: false,
+            error: `Invalid platform post transition ${current.status} -> ${data.status}`,
+            code: 'INVALID_TRANSITION',
+          }
+        }
+      }
+
       const [updated] = await this.db
         .update(platformPosts)
         .set({
