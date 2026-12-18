@@ -196,8 +196,16 @@ const LINKEDIN_SCOPES = [
   'r_organization_social',
 ]
 
+// Better Auth rejects the default secret when NODE_ENV=production, including
+// the Nitro prerender worker where deployment secrets are intentionally absent.
+// Use a build-only placeholder there; real server boot still requires
+// BETTER_AUTH_SECRET (config-check + AuthHelpers fail closed without it).
+const authSecret = process.env.BETTER_AUTH_SECRET
+  || (import.meta.prerender ? 'prerender-build-only-placeholder-not-for-production' : undefined)
+
 export const auth = betterAuth({
   baseURL: process.env.NUXT_BETTER_AUTH_URL || 'http://localhost:3000',
+  ...(authSecret ? { secret: authSecret } : {}),
   onAPIError: {
     errorURL: '/api/v1/social-accounts/oauth-error',
   },

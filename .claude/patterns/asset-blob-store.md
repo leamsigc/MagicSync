@@ -4,8 +4,7 @@
 production build, Docker CI fails while prerendering for missing env vars, or
 you are changing asset storage / adding an S3-compatible provider.
 
-**Task skill:** `packages/doc/skills/asset-storage-deploy-fixes/SKILL.md`
-**Wiki:** `packages/doc/guide/asset-storage-and-csv-import-fixes.md`
+**Pattern:** `.claude/patterns/asset-blob-store.md`
 
 ## Failure modes
 

@@ -148,7 +148,6 @@ export default withMermaid(defineConfig({
             { text: 'dev-null.sh Integration', link: '/guide/devnull-integration' },
             { text: 'dev-null.sh Promo Video', link: '/guide/devnull-promo-video' },
             { text: 'Media Upload Progress', link: '/guide/media-upload-progress' },
-            { text: 'Asset Storage, S3 & CSV Import Fixes', link: '/guide/asset-storage-and-csv-import-fixes' },
             { text: 'API & Navigation Performance', link: '/guide/api-session-performance' },
             { text: 'YouTube Metadata & Partial Retry', link: '/guide/youtube-metadata-and-partial-retry' },
             { text: 'Screenshots Gallery', link: '/guide/screenshots-gallery' },
