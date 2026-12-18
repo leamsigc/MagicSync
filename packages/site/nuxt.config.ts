@@ -112,6 +112,11 @@ export default defineNuxtConfig({
     // nitro.mjs/entry.mjs/renderer/og-image crash boot with
     // ERR_MODULE_NOT_FOUND unhead/dist/server.mjs.
     noExternals: ['unhead', 'twitter-api-v2'],
+    // sharp is imported by server plugins/services (image resizing, carousel
+    // publishing, Nuxt Image) but Nitro's tracer leaves it as a bare external
+    // without copying the package. Include it explicitly so `.output/server`
+    // is self-contained in the runtime image (no workspace node_modules).
+    traceDeps: ['sharp'],
     experimental: {
       openAPI: true,
       tasks: true,
