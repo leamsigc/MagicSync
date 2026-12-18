@@ -12,6 +12,8 @@ This project follows the spirit of [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [0.0.4] - 2026-12-18
+
 _Changes below cover work since the last stable release (`0.0.2-stable`)._
 
 ### Added
@@ -74,6 +76,7 @@ _Changes below cover work since the last stable release (`0.0.2-stable`)._
 - Hardened outbound URL fetching with SSRF protection across IPv4-mapped/translated IPv6, NAT64, and 6to4 forms, redirect re-validation, and response caps.
 - Fixed API callback redirects to return `sendRedirect()` so redirects are not dropped.
 - Fixed asset creation failing only in production (`storeFileLocally is not defined`) by removing the local-only `nuxt-file-storage` module and routing uploads, chunks, CSV/Pexels/Drive/Canva imports and social publishing through the explicitly imported `AssetBlobStore` (`put`/`get`/`delete`). Local mount remains the default; S3-compatible storage is optional.
+- Fixed the production Docker/Coolify runtime crashing with `ERR_MODULE_NOT_FOUND: Cannot find package 'sharp'` by tracing `sharp` and its platform libvips bindings into `.output/server/node_modules`, and made `check-output-modules` fail when any bare static external import is missing from the traced output.
 - Fixed Docker/Coolify prerender builds failing without deployment secrets by skipping production env validation during `import.meta.prerender` and supplying a build-only Better Auth secret placeholder during prerender (stripped from the runtime bundle; real server boot still requires `BETTER_AUTH_SECRET`), and defaulted `DB_MIGRATE_ON_BOOT=1` in the Docker image so fresh deployments apply migrations.
 - Fixed asset serve/delete and social publishing for S3-compatible buckets (including R2/MinIO/B2 checksum compatibility), moved chunk staging under `NUXT_FILE_STORAGE_MOUNT`, and propagated/validated `businessId` for Pexels, Canva and Google Drive imports.
 - Fixed CSV import scheduling posts without media when a remote `image_url` download failed (now returns `Row N: Failed to download image <url>`), rejected arbitrary external URL metadata asset rows, and fixed the Image Editor `?imageId=` deep link to resolve the asset's actual URL.
