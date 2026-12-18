@@ -1,7 +1,6 @@
 import { test, expect } from '../fixtures'
 import { blockHeavyAssets, waitForHydration } from '../helpers/e2e-utils'
 
-/** 10s mono 8kHz sine WAV. */
 function makeWavBuffer(seconds = 10): Buffer {
   const sampleRate = 8000
   const numSamples = sampleRate * seconds
@@ -31,24 +30,24 @@ async function exportWithFps(page: any, fps: 30 | 60, tag: string) {
   await page.getByTestId('btn-animate').click()
   await expect(page.getByRole('heading', { name: /animate & export/i })).toBeVisible()
 
-  // fps select
   await page.locator('button[data-testid="animate-fps"]').click()
   await page.getByRole('option', { name: `${fps} fps` }).click()
 
-  // duration 2s
   await page.locator('button[data-testid="animate-duration"]').click()
   await page.getByRole('option', { name: '2s' }).click()
 
-  // music
   const wav = makeWavBuffer(10)
   await page.locator('input[data-testid="animate-music-input"]').setInputFiles({
     name: 'tune.wav', mimeType: 'audio/wav', buffer: wav,
   })
-  await expect(page.locator('button[data-testid="btn-choose-music"]')).toContainText('tune.wav')
+  await expect(page.getByTestId('animate-track-0')).toContainText('tune.wav')
 
   const downloadPromise = page.waitForEvent('download', { timeout: 300000 })
   await page.locator('button[data-testid="btn-animate-render"]').click()
   await expect(page.getByTestId('btn-animate-download')).toBeVisible({ timeout: 300000 })
+  // Playwright fires the download event only on an actual download-triggering
+  // click; asserting visibility alone never triggers it.
+  await page.getByTestId('btn-animate-download').click()
   const download = await downloadPromise
   const path = `/tmp/opencode/carousel-${tag}.mp4`
   await download.saveAs(path)

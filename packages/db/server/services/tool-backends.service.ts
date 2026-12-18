@@ -4,9 +4,8 @@ import type { ServiceResponse } from './types'
 import { entityDetails } from '#layers/BaseDB/db/schema'
 import { useDrizzle } from '#layers/BaseDB/server/utils/drizzle'
 import { encryptSecret, isEncryptedSecret, revealSecret } from '#layers/BaseDB/server/utils/publish-crypto'
+import { validateLlmBaseUrl } from '#layers/BaseDB/server/utils/llm-base-url'
 
-// entitydetails-kv: one row per user for external tool backends. Secrets are
-// AES-256-GCM envelopes at rest and only decrypted into memory server-side.
 export const TOOL_BACKENDS_ENTITY_TYPE = 'user_tool_backends'
 
 const ToolBackendDetailsSchema = z.object({
@@ -51,16 +50,6 @@ function mergeSecret(patchValue: string | null | undefined, current: string | nu
   return encryptOrUndefined(patchValue) ?? null
 }
 
-function isPublicHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value)
-    return url.protocol === 'http:' || url.protocol === 'https:'
-  }
-  catch {
-    return false
-  }
-}
-
 function toPublic(details: z.infer<typeof ToolBackendDetailsSchema>): ToolBackends {
   const scrapegraphApiKey = revealSecret(details.scrapegraphApiKey ?? null)
   const langsearchApiKey = revealSecret(details.langsearchApiKey ?? null)
@@ -101,8 +90,11 @@ export class ToolBackendsService {
       const nextUrl = patch.pythonBackendUrl === undefined
         ? undefined
         : (patch.pythonBackendUrl?.trim() || null)
-      if (nextUrl && !isPublicHttpUrl(nextUrl)) {
-        return { success: false, error: 'Python backend URL must be a public http(s) URL', code: 'VALIDATION_ERROR' }
+      if (nextUrl) {
+        const urlError = await validateLlmBaseUrl('python', nextUrl)
+        if (urlError) {
+          return { success: false, error: urlError, code: 'VALIDATION_ERROR' }
+        }
       }
 
       const [row] = await this.db

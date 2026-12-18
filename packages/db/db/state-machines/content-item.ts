@@ -64,12 +64,11 @@ export const contentItemMachine = defineStateMachine<ContentItemStateName, Conte
       archived: null,
     },
     columnOrder: ['planned', 'approved', 'writing', 'published'],
-    // Legal moves the board offers: legality is wider than exposure.
     boardMoves: {
       idea: ['drafting'],
       failed: ['idea'],
       drafting: ['idea', 'review_required'],
-      review_required: ['drafting'],
+      review_required: ['drafting', 'scheduled'],
       scheduled: ['published'],
       published: ['review_required'],
     },

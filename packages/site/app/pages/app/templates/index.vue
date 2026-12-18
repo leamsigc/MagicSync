@@ -1,3 +1,5 @@
+<i18n src="./templates.json"></i18n>
+
 <script lang="ts" setup>
 
 import { parseJsonArray } from '#layers/BaseShared/utils/json';
@@ -24,6 +26,7 @@ interface AiTemplate {
 }
 
 const { loggedIn, fetchSession } = UseUser()
+const { t } = useI18n()
 const toast = useToast()
 
 const carousels = ref<SavedCarousel[]>([])
@@ -112,7 +115,6 @@ function deleteAiTemplate(key: string) {
     aiTemplates.value = aiTemplates.value.filter(t => t.key !== key)
     toast.add({ title: 'Template deleted', color: 'success', icon: 'i-lucide-check-circle' })
   } catch {
-    // Ignore errors
   }
 }
 
@@ -128,28 +130,36 @@ function formatDate(dateStr?: string): string {
   if (!dateStr) return ''
   return new Date(dateStr).toLocaleDateString()
 }
+
+function showCarousels(): void {
+  activeTab.value = 'carousels'
+}
+
+function showTemplates(): void {
+  activeTab.value = 'templates'
+}
 </script>
 
 <template>
   <div class="container mx-auto px-4 py-8">
     <div class="mb-6">
-      <h1 class="text-2xl font-bold text-highlighted">My Templates</h1>
-      <p class="text-sm text-muted">Manage your saved carousels and AI-generated templates.</p>
+      <h1 class="text-2xl font-bold text-highlighted">{{ t('title') }}</h1>
+      <p class="text-sm text-muted">{{ t('subtitle') }}</p>
     </div>
 
     <div class="flex gap-2 mb-6">
       <UButton :variant="activeTab === 'carousels' ? 'solid' : 'outline'" color="primary"
-        @click="activeTab = 'carousels'">
-        Saved Carousels ({{ carousels.length }})
+        @click="showCarousels">
+        {{ t('carousels', { count: carousels.length }) }}
       </UButton>
       <UButton :variant="activeTab === 'templates' ? 'solid' : 'outline'" color="primary"
-        @click="activeTab = 'templates'">
-        AI Templates ({{ aiTemplates.length }})
+        @click="showTemplates">
+        {{ t('aiTemplates', { count: aiTemplates.length }) }}
       </UButton>
     </div>
 
     <div v-if="isLoading" class="text-center py-24 text-muted">
-      Loading...
+      {{ t('loading') }}
     </div>
 
     <TemplatesCarouselList v-else-if="activeTab === 'carousels'" :carousels="carousels" @edit="openInEditor"

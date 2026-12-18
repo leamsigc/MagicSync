@@ -6,14 +6,11 @@ import { postService } from "#layers/BaseDB/server/services/post.service"
 import { accessErrorStatus, requireBusinessAccess } from '#layers/BaseDB/server/utils/business-access'
 
 export default defineEventHandler(async (event) => {
+  const log = useLogger(event)
   try {
-    // Get user from session
     const user = await checkUserIsLogin(event)
-    const log = useLogger(event)
-    // Get request body
     const body = await readBody(event)
 
-    // Validate required fields
     if (!body.businessId || !body.content || !body.targetPlatforms || !Array.isArray(body.targetPlatforms) || body.targetPlatforms.length === 0) {
       throw createError({
         statusCode: 400,
@@ -29,7 +26,6 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    // Prepare post data
     const postData: PostCreateBase = {
       businessId: body.businessId,
       content: body.content,
@@ -44,13 +40,11 @@ export default defineEventHandler(async (event) => {
       retryCount: 0,
     }
 
-    // Handle scheduled date
     const scheduledDate = new Date(body.scheduledAt)
     if (body.status === 'published' && !isNaN(scheduledDate.getTime())) {
       postData.scheduledAt = new Date()
     }
 
-    // Create post
     const result = await postService.create(user.id, postData)
 
     if (!result || result.error || !result.data) {
@@ -70,16 +64,13 @@ export default defineEventHandler(async (event) => {
           statusMessage: 'Failed to find post'
         })
       }
-      // Schedule post
       const trigger = new AutoPostService()
-      // Refresh social media tokens if necessary
       await ScheduleRefreshSocialMediaTokens(fullPost, user.id, event as any);
 
       trigger.triggerSocialMediaPost(fullPost);
     }
 
 
-    // Fetch full post with platform statuses
     const fullPost = await postService.findByIdFull({ postId: result.data.id, userId: user.id })
     const platformStatuses = fullPost.platformPosts?.map((pp: any) => ({
       platform: pp.platformPostId || pp.socialAccountId,
@@ -99,9 +90,10 @@ export default defineEventHandler(async (event) => {
       throw error
     }
 
+    log.error({ message: 'Create post failed', error: String(error) })
     throw createError({
       statusCode: 500,
-      statusMessage: `Internal server error: ${error} `
+      statusMessage: 'Internal server error'
     })
   }
 })

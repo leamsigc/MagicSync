@@ -26,7 +26,6 @@ const getMimeFromFilename = (filename: string): string => {
   return MIME_BY_EXTENSION[ext] || 'application/octet-stream'
 }
 
-/** Uploads are content-typed by extension only — never by the client's `Content-Type`. */
 const ALLOWED_EXTENSIONS = new Set(Object.keys(MIME_BY_EXTENSION))
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024
 const MAX_VIDEO_BYTES = 250 * 1024 * 1024
@@ -35,7 +34,6 @@ const SAFE_STORED_FILENAME = /^[A-Za-z0-9._-]{1,128}$/
 
 const VIDEO_EXTENSIONS = new Set(['mp4', 'webm', 'mov', 'avi', 'mkv'])
 
-/** Write failures that mean the storage root is not usable, not that the input is bad. */
 const STORAGE_ERROR_CODES = new Set(['EACCES', 'EPERM', 'ENOSPC', 'EROFS', 'EDQUOT'])
 
 interface UploadFailure {
@@ -56,7 +54,6 @@ function safeExtension(originalName: string): string | null {
 export default defineEventHandler(async (event) => {
   const log = useLogger(event)
   try {
-    // Get user from session
     const user = await checkUserIsLogin(event)
     log.set({ userId: user.id })
 
@@ -67,7 +64,6 @@ export default defineEventHandler(async (event) => {
     const failures: UploadFailure[] = []
 
     if (isMultipart) {
-      // Primary path: multipart/form-data — streams raw bytes, safe for large videos
       const formData = await readMultipartFormData(event)
       const fileParts = formData?.filter(part => part.name === 'files' && part.filename && part.data) || []
       log.set({ filesCount: fileParts.length })
@@ -85,7 +81,11 @@ export default defineEventHandler(async (event) => {
       }
 
       const businessIdField = formData?.find(part => part.name === 'businessId')
-      const businessId = businessIdField?.data?.toString() || undefined
+      // h3 v2 multipart field data is a Uint8Array; its toString() would emit
+      // comma-separated bytes instead of decoding the field.
+      const businessId = businessIdField?.data
+        ? Buffer.from(businessIdField.data).toString('utf8') || undefined
+        : undefined
 
       if (businessId) {
         const access = await businessAccessService.resolve(user.id, businessId, event)
@@ -112,11 +112,8 @@ export default defineEventHandler(async (event) => {
           const uniqueFilename = crypto.randomUUID()
           const fullFilename = `${uniqueFilename}.${fileExtension}`
           const fileSize = part.data.length
-          // Never trust part.type: a .html uploaded as image/png would otherwise
-          // be served back as HTML on the app origin.
           const mimeType = getMimeFromFilename(fullFilename)
 
-          // Streams raw bytes straight through the storage seam (no base64/JSON overhead)
           const { url: fileUrl } = await useAssetBlobStore().put(
             assetBlobKey(user.id, fullFilename),
             Buffer.from(part.data),
@@ -150,7 +147,6 @@ export default defineEventHandler(async (event) => {
             message: fileError instanceof Error ? fileError.message : String(fileError),
           })
           log.error('Error processing file', { fileName: part.filename, code, error: fileError })
-          // Continue processing other files
         }
       }
     } else {
@@ -181,7 +177,6 @@ export default defineEventHandler(async (event) => {
         }
       }
 
-      // Remote URL import: fetch the file server-side and store it
       if (body.url && /^https?:\/\//i.test(body.url)) {
         const urlFilename = body.filename || body.originalName || body.url.split('/').pop() || 'downloaded-asset'
         const fileExtension = safeExtension(urlFilename)
@@ -191,8 +186,6 @@ export default defineEventHandler(async (event) => {
         const uniqueFilename = crypto.randomUUID()
         const fullFilename = `${uniqueFilename}.${fileExtension}`
 
-        // Pinned-IP fetch, redirect hops re-validated, body capped. A public URL
-        // that redirects to 169.254.169.254 or db:8080 is rejected.
         const remoteResponse = await safeFetch(body.url, {
           maxBytes: maxBytesFor(fileExtension),
           timeoutMs: 20_000,
@@ -230,7 +223,6 @@ export default defineEventHandler(async (event) => {
           uploadedAssets.push(result.data)
         }
       } else if (body.filename && body.originalName && body.mimeType && body.url) {
-        // Direct metadata create — the file is expected to already be stored
         if (!SAFE_STORED_FILENAME.test(body.filename)) {
           throw createError({ statusCode: 400, statusMessage: 'Invalid filename' })
         }

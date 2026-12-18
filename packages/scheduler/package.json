@@ -26,10 +26,12 @@
     "ai": "catalog:",
     "axios": "catalog:",
     "dayjs": "catalog:",
+    "drizzle-orm": "catalog:",
     "evlog": "catalog:",
     "googleapis": "catalog:",
     "sharp": "catalog:",
-    "twitter-api-v2": "catalog:"
+    "twitter-api-v2": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@nuxt/eslint": "catalog:",

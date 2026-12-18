@@ -1,22 +1,20 @@
 import { defineNuxtConfig } from 'nuxt/config'
 import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
-import { evlogRedact } from "../shared/config/evlog-redact"
+import { evlogRedact } from "../shared/config/evlog-redact.ts"
 
 const currentDir = dirname(fileURLToPath(import.meta.url))
 
-// https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2026-09-07',
+  nitroLegacy: true,
   devtools: { enabled: process.env.NODE_ENV !== 'production' && !process.env.CI },
   experimental: {
-    viteEnvironmentApi: true,
+    nitroAutoImports: true,
     typescriptPlugin: true
   },
-  future: {
-    compatibilityVersion: 5
-  },
   nitro: {
+    scanSuffixes: ['test', 'ban', 'unban'],
     experimental: {
       openAPI: true,
     }
@@ -26,11 +24,6 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     public: {
-      /**
-       * Whether the trial/paid check actually blocks. Off by default: turning it
-       * on for the first time must be a deliberate, deploy-level decision, not a
-       * side effect of adding the billing page.
-       */
       billingEnforce: process.env.BILLING_ENFORCE_ACCESS === 'true',
     },
   },

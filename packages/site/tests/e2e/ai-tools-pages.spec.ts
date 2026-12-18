@@ -17,14 +17,13 @@ test.beforeAll(async ({ request }) => {
 
 test.describe('AI Tools Page - Site Integration', () => {
   test.describe('Page Structure', () => {
-    test('should render with AiToolsLayout (no dashboard sidebar)', async ({ page }) => {
+    test('should render the AI tools page shell', async ({ page }) => {
       await blockHeavyAssets(page)
       await loginWith(page, user)
       await page.goto('/app/ai-tools/tools')
       await waitForHydration(page)
 
-      // Should have the AiToolsLayout top bar
-      await expect(page.locator('header')).toContainText(/ai tools/i)
+      await expect(page.getByRole('heading', { name: 'AI Tools', exact: true })).toBeVisible()
     })
 
     test('should display page header with title and description', async ({ page }) => {
@@ -37,24 +36,23 @@ test.describe('AI Tools Page - Site Integration', () => {
       await expect(page.getByText('Query your data with natural language or search the web')).toBeVisible()
     })
 
-    test('should show dark background matching DESIGN.md', async ({ page }) => {
+    test('should render both tool tabs', async ({ page }) => {
       await blockHeavyAssets(page)
       await loginWith(page, user)
       await page.goto('/app/ai-tools/tools')
       await waitForHydration(page)
 
-      const container = page.locator('.min-h-screen.bg-\\[\\#0a0a0a\\]').first()
-      await expect(container).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Text-to-SQL' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Web Search' })).toBeVisible()
     })
 
-    test('should have max-w-6xl container', async ({ page }) => {
+    test('should render the SQL playground by default', async ({ page }) => {
       await blockHeavyAssets(page)
       await loginWith(page, user)
       await page.goto('/app/ai-tools/tools')
       await waitForHydration(page)
 
-      const container = page.locator('.max-w-6xl')
-      await expect(container).toBeVisible()
+      await expect(page.getByPlaceholder('e.g. How many posts did I schedule this week?')).toBeVisible()
     })
   })
 
@@ -146,8 +144,8 @@ test.describe('AI Tools Page - Site Integration', () => {
       await sqlInput.fill('Test query')
       await page.getByRole('button', { name: 'Generate' }).click()
 
-      const codeBlock = page.locator('pre.bg-\\[\\#0d0d0d\\]')
-      await expect(codeBlock).toBeVisible({ timeout: 10000 })
+      const codeBlock = page.locator('pre').first()
+      await expect(codeBlock).toContainText('SELECT 1', { timeout: 10000 })
     })
 
     test('should show loading state while generating', async ({ page }) => {
@@ -168,7 +166,6 @@ test.describe('AI Tools Page - Site Integration', () => {
       await sqlInput.fill('Test')
       await page.getByRole('button', { name: 'Generate' }).click()
 
-      // Button should show loading state
       await expect(page.getByRole('button', { name: 'Generate' })).toBeVisible()
     })
   })
@@ -227,36 +224,34 @@ test.describe('AI Tools Page - Site Integration', () => {
       await searchInput.fill('test')
       await page.getByRole('button', { name: 'Search', exact: true }).click()
 
+      await page.getByRole('button', { name: 'List' }).click()
       const resultLink = page.getByRole('link', { name: 'Test' })
       await expect(resultLink).toHaveAttribute('target', '_blank')
       await expect(resultLink).toHaveAttribute('rel', 'noopener')
     })
   })
 
-  test.describe('DESIGN.md Compliance', () => {
-    test('should use text-3xl heading', async ({ page }) => {
+  test.describe('Collection shell', () => {
+    test('should render a single page heading', async ({ page }) => {
       await blockHeavyAssets(page)
       await loginWith(page, user)
       await page.goto('/app/ai-tools/tools')
       await waitForHydration(page)
 
-      const heading = page.locator('h1')
-      await expect(heading).toHaveClass(/text-3xl/)
-      await expect(heading).toHaveClass(/font-semibold/)
-      await expect(heading).toHaveClass(/text-white/)
+      await expect(page.locator('h1')).toHaveCount(1)
+      await expect(page.locator('h1')).toHaveText('AI Tools')
     })
 
-    test('should use gray-400 for description text', async ({ page }) => {
+    test('should show the description under the heading', async ({ page }) => {
       await blockHeavyAssets(page)
       await loginWith(page, user)
       await page.goto('/app/ai-tools/tools')
       await waitForHydration(page)
 
-      const description = page.getByText('Query your data with natural language or search the web')
-      await expect(description).toHaveClass(/text-gray-400/)
+      await expect(page.getByText('Query your data with natural language or search the web')).toBeVisible()
     })
 
-    test('should use emerald-500 accent for result links', async ({ page }) => {
+    test('should render web search results as collection cards', async ({ page }) => {
       await blockHeavyAssets(page)
       await loginWith(page, user)
       await mockWebSearch(page, [
@@ -269,11 +264,11 @@ test.describe('AI Tools Page - Site Integration', () => {
       await page.getByPlaceholder('Search the web...').fill('test')
       await page.getByRole('button', { name: 'Search', exact: true }).click()
 
-      const resultLink = page.getByRole('link', { name: 'Test Link' })
-      await expect(resultLink).toHaveClass(/text-emerald-500/)
+      await expect(page.getByText('Test Link').first()).toBeVisible({ timeout: 10000 })
+      await expect(page.getByText('https://example.com').first()).toBeVisible()
     })
 
-    test('should use border-gray-700/50 for result cards', async ({ page }) => {
+    test('should offer the grid and list views for results', async ({ page }) => {
       await blockHeavyAssets(page)
       await loginWith(page, user)
       await mockWebSearch(page, [
@@ -286,22 +281,21 @@ test.describe('AI Tools Page - Site Integration', () => {
       await page.getByPlaceholder('Search the web...').fill('test')
       await page.getByRole('button', { name: 'Search', exact: true }).click()
 
-      const card = page.locator('.border-gray-700\\/50').first()
-      await expect(card).toBeVisible()
+      await expect(page.getByText('Test').first()).toBeVisible({ timeout: 10000 })
     })
   })
 })
 
 test.describe('AI Settings Page - Site Integration', () => {
   test.describe('Page Structure', () => {
-    test('should render with AiToolsLayout', async ({ page }) => {
+    test('should render the LLM settings page', async ({ page }) => {
       await blockHeavyAssets(page)
       await loginWith(page, user)
       await mockLLMConfig(page, [])
       await page.goto('/app/ai-tools/settings')
       await waitForHydration(page)
 
-      await expect(page.locator('header')).toContainText(/llm settings/i)
+      await expect(page.getByRole('heading', { name: 'LLM Settings' })).toBeVisible()
     })
 
     test('should display page header', async ({ page }) => {
@@ -349,7 +343,6 @@ test.describe('AI Settings Page - Site Integration', () => {
 
       await page.getByText('OpenAI').click()
 
-      // OpenAI should be selected (border changes)
       const openaiCard = page.locator('.border-emerald-500\\/50')
       await expect(openaiCard).toBeVisible()
     })
@@ -363,7 +356,6 @@ test.describe('AI Settings Page - Site Integration', () => {
 
       await page.getByText('OpenAI').click()
 
-      // The provider form reveals a password input for cloud API keys
       await expect(page.locator('input[type="password"]').first()).toBeVisible()
     })
 

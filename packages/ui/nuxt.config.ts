@@ -2,24 +2,21 @@ import { defineNuxtConfig } from 'nuxt/config'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
 import type { NuxtPage } from 'nuxt/schema'
-import { evlogRedact } from "../shared/config/evlog-redact"
+import { evlogRedact } from "../shared/config/evlog-redact.ts"
 
 const currentDir = dirname(fileURLToPath(import.meta.url))
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-09-07',
-  // `app/utils/composables/useCarouselDeck.ts` reads the shared JSON boundary
-  // helpers. Both layers are leaves, so this edge introduces no cycle.
+  nitroLegacy: true,
   extends: ['@local-monorepo/shared'],
   devtools: { enabled: process.env.NODE_ENV !== 'production' && !process.env.CI },
   experimental: {
-    viteEnvironmentApi: true,
+    nitroAutoImports: true,
     typescriptPlugin: true
   },
-  future: {
-    compatibilityVersion: 5
-  },
   nitro: {
+    scanSuffixes: ['test', 'ban', 'unban'],
     experimental: {
       openAPI: true,
     }
@@ -52,9 +49,6 @@ export default defineNuxtConfig({
   },
   components: [
     {
-      // The grid keeps living in its own folder but must keep the plain
-      // `BaseCalendar*` global names the rest of the repo refers to it by, so its
-      // directory is scanned without the path prefix Nuxt adds to nested ones.
       path: join(currentDir, './app/components/calendar'),
       pathPrefix: false
     },
@@ -64,9 +58,6 @@ export default defineNuxtConfig({
       ignore: ['**/calendar/**']
     }
   ],
-  /*
-    Nuxt UI RELATED CONFIGS
-   */
   css: [
     join(currentDir, './app/assets/css/main.css'),
   ],
@@ -93,10 +84,6 @@ export default defineNuxtConfig({
       pagesToRemove.forEach((page: NuxtPage) => {
         pages.splice(pages.indexOf(page), 1)
       })
-      /* Uncomment to show current Routes
-      console.log(`\nCurrent Routes:`)
-      console.log(pages)
-      console.log(`\n`) */
     }
   },
   evlog: {
@@ -104,9 +91,7 @@ export default defineNuxtConfig({
     env: {
       service: 'layer-ui',
     },
-    // Optional: only log specific routes (supports glob patterns)
     include: ['/api/**'],
-    // Optional: exclude specific routes from logging
     exclude: ['/api/_nuxt_icon/**'],
   },
 

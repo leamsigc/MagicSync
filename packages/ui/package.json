@@ -38,6 +38,7 @@
     "@types/three": "catalog:",
     "consola": "catalog:",
     "dayjs": "catalog:",
+    "modern-screenshot": "catalog:",
     "sortablejs": "^1.15.7",
     "three": "catalog:"
   }

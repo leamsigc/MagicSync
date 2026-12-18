@@ -9,6 +9,17 @@ import type { PlatformContentOverride } from '#layers/BaseDB/db/posts/posts'
 import { socialMediaAccountService } from '#layers/BaseDB/server/services/social-media-account.service'
 import { createAssetFromBuffer } from '#layers/BaseShared/server/utils/asset-utils'
 import { assetService } from '#layers/BaseShared/server/services/asset.service';
+import { safeFetch } from '#layers/BaseShared/server/utils/ssrf';
+
+const MAX_CSV_IMAGE_BYTES = 25 * 1024 * 1024;
+
+function isSuccessStatus(status: number): boolean {
+  return status >= 200 && status < 300
+}
+
+function extensionFromContentType(contentType: string): string {
+  return contentType.split('/')[1] || 'jpg'
+}
 
 export type BulkScheduleResult = {
   success: boolean
@@ -20,8 +31,8 @@ export type BulkScheduleResult = {
 
 export type BulkGenerateRequest = {
   templateContent: string
-  variables: string[] // Variable keys to match with contentRows
-  contentRows: Record<string, string>[] // Data for each post
+  variables: string[]
+  contentRows: Record<string, string>[]
   platforms: string[]
   businessId: string
   dateRange: {
@@ -50,7 +61,6 @@ export class BulkSchedulerService {
     try {
       const { posts, platforms, businessId, dateRange, distributeEvenly, selectedAssets } = request
 
-      // Get selected assets if provided
       let availableAssets: any[] = []
       if (selectedAssets && selectedAssets.length > 0) {
         availableAssets = await Promise.all(
@@ -65,7 +75,6 @@ export class BulkSchedulerService {
         ).then(results => results.filter(Boolean))
       }
 
-      // Process posts and handle media assets
       let selectedAssetIndex = 0
       const processedPosts = await Promise.all(
         posts.map(async (post, index) => {
@@ -73,11 +82,9 @@ export class BulkSchedulerService {
           enriched.businessId = businessId
           enriched.targetPlatforms = platforms
 
-          // Handle CSV image URLs in mediaAssets (they are URLs, not asset IDs)
           const assetIds: string[] = []
           if (post.mediaAssets && post.mediaAssets.length > 0) {
             for (const mediaAsset of post.mediaAssets) {
-              // Check if it's a URL (starts with http)
               if (mediaAsset.startsWith('http')) {
                 try {
                   const asset = await this.downloadAndCreateAsset(mediaAsset, businessId, userId)
@@ -86,18 +93,14 @@ export class BulkSchedulerService {
                   }
                 } catch (error) {
                   log.warn({ message: `Failed to download image from ${mediaAsset}:`, error: String(error) })
-                  // Skip this asset
                 }
               } else {
-                // Assume it's already an asset ID
                 assetIds.push(mediaAsset)
               }
             }
           }
 
-          // Assign selected assets to posts without CSV images
           if (availableAssets.length > 0 && assetIds.length === 0) {
-            // Add one selected asset, cycling through available assets
             const selectedAssetIds = availableAssets.map(a => a.id)
             assetIds.push(selectedAssetIds[selectedAssetIndex % selectedAssetIds.length])
             selectedAssetIndex++
@@ -219,7 +222,6 @@ export class BulkSchedulerService {
           comments.push(processedComment.content)
         }
 
-        // Platform-specific content trimming
         const platformContent: Record<string, PlatformContentOverride> = {}
 
         accountPlatforms.forEach(({ id, platform }) => {
@@ -323,23 +325,19 @@ export class BulkSchedulerService {
       return { content, comments: currentComments }
     }
 
-    // Smart trimming: try to find a paragraph or sentence break
     let trimmed = content.substring(0, limit)
     let remaining = content.substring(limit)
 
-    // Try to find the last double newline (paragraph break) within the limit
     const lastParagraph = trimmed.lastIndexOf('\n\n')
     if (lastParagraph > limit * 0.5) {
       trimmed = content.substring(0, lastParagraph)
       remaining = content.substring(lastParagraph).trim()
     } else {
-      // Try single newline
       const lastNewline = trimmed.lastIndexOf('\n')
       if (lastNewline > limit * 0.7) {
         trimmed = content.substring(0, lastNewline)
         remaining = content.substring(lastNewline).trim()
       } else {
-        // Try last space (word break)
         const lastSpace = trimmed.lastIndexOf(' ')
         if (lastSpace > limit * 0.8) {
           trimmed = content.substring(0, lastSpace)
@@ -358,20 +356,16 @@ export class BulkSchedulerService {
 
   private async downloadAndCreateAsset(imageUrl: string, businessId: string, userId: string): Promise<any | null> {
     try {
-      // Download the image
-      const response = await fetch(imageUrl)
-      if (!response.ok) {
-        throw new Error(`Failed to download image: ${response.status}`)
+      const result = await safeFetch(imageUrl, { maxBytes: MAX_CSV_IMAGE_BYTES })
+      if (!isSuccessStatus(result.status)) {
+        throw new Error(`Failed to download image: ${result.status}`)
       }
 
-      const buffer = Buffer.from(await response.arrayBuffer())
-      const contentType = response.headers.get('content-type') || 'image/jpeg'
-      const extension = contentType.split('/')[1] || 'jpg'
-      const filename = `csv-import-${Date.now()}.${extension}`
+      const contentType = result.headers['content-type'] ?? 'image/jpeg'
+      const filename = `csv-import-${Date.now()}.${extensionFromContentType(contentType)}`
 
-      // Use the assets util to create the asset
-      const result = await createAssetFromBuffer(
-        buffer,
+      const assetResult = await createAssetFromBuffer(
+        result.body,
         filename,
         contentType,
         userId,
@@ -379,11 +373,10 @@ export class BulkSchedulerService {
         { source: 'csv-import', originalUrl: imageUrl }
       )
 
-      if (result.success) {
-        return result.data
-      } else {
-        throw new Error(result.error || 'Failed to create asset')
+      if (!assetResult.success) {
+        throw new Error(assetResult.error ?? 'Failed to create asset')
       }
+      return assetResult.data
     } catch (error) {
       log.error({ message: 'Error downloading and creating asset', error: String(error) })
       return null

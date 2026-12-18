@@ -1,11 +1,4 @@
 <script lang="ts" setup>
-/**
- *
- * Component Description: AudioPlayer component with waveform visualization using WaveSurfer
- *
- * @author Ismael Garcia <leamsigc@leamsigc.com>
- * @version 0.0.1
- */
 
 import WaveSurfer from 'wavesurfer.js'
 
@@ -53,11 +46,9 @@ onMounted(async () => {
     normalize: true,
   })
 
-  const blob = new Blob([props.audioData])
-  const url = URL.createObjectURL(blob)
-
-  await wavesurfer.value.load(url)
-
+  // Register listeners BEFORE loading: wavesurfer emits 'ready' from inside
+  // the load pipeline, before the load promise resolves — a listener attached
+  // after `await load(...)` never fires and duration stays at 0.
   wavesurfer.value.on('ready', () => {
     duration.value = wavesurfer.value?.getDuration() || 0
   })
@@ -94,6 +85,17 @@ onMounted(async () => {
       icon: 'i-lucide-alert-circle',
     })
   })
+
+  try {
+    // loadBlob() decodes the Blob directly. load(objectURL) would make
+    // wavesurfer fetch() the blob: URL, which the site CSP
+    // (connect-src 'self' https: wss: ws:) blocks — the load then fails
+    // silently and the player stays dead at 00:00 / 00:00.
+    await wavesurfer.value.loadBlob(new Blob([props.audioData]))
+  }
+  catch (error) {
+    log.error({ message: 'Transcription AudioPlayer failed to load audio', error: String(error) })
+  }
 })
 
 watch(() => props.currentTime, (newTime) => {
@@ -105,9 +107,12 @@ watch(() => props.currentTime, (newTime) => {
 watch(() => props.audioData, async () => {
   if (!wavesurfer.value) return
 
-  const blob = new Blob([props.audioData])
-  const url = URL.createObjectURL(blob)
-  await wavesurfer.value.load(url)
+  try {
+    await wavesurfer.value.loadBlob(new Blob([props.audioData]))
+  }
+  catch (error) {
+    log.error({ message: 'Transcription AudioPlayer failed to reload audio', error: String(error) })
+  }
 })
 
 onUnmounted(() => {

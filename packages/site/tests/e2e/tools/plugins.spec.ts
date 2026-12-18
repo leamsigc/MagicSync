@@ -10,47 +10,31 @@ test.describe('Draw Plugin (Pencil/Brush)', () => {
     test('should activate pencil tool', async ({ page }) => {
         await page.click('[data-testid="tab-elements"]');
 
-        // Click pencil/brush button
-        const pencilBtn = page.locator('button:has-text("Pencil")').or(
-            page.locator('button[icon="lucide:pencil"]')
-        );
-
-        await pencilBtn.click();
-
-        // Tool should be activated (canvas cursor changes, but hard to verify)
-        // We can verify button state or that no error occurred
+        await page.locator('button:has-text("Draw")').click();
     });
 
     test('should draw on canvas with mouse', async ({ page }) => {
         await page.click('[data-testid="tab-elements"]');
-        await page.locator('button:has-text("Pencil")').click();
+        await page.locator('button:has-text("Draw")').click();
 
-        // Draw a line on canvas
         const canvas = page.locator('canvas.upper-canvas').first();
         await canvas.hover();
 
-        // Mouse down, move, mouse up
         await canvas.click({ position: { x: 100, y: 100 } });
         await page.mouse.move(200, 200);
         await page.mouse.up();
 
-        // Verify a path was created (check layers)
         await page.click('[data-testid="tab-layers"]');
-        // Drawing creates a path object
-        // This is hard to verify without visual inspection
     });
 
     test('should stop drawing mode when switching tools', async ({ page }) => {
         await page.click('[data-testid="tab-elements"]');
-        await page.locator('button:has-text("Pencil")').click();
+        await page.locator('button:has-text("Draw")').click();
 
-        // Now click a shape button
         await page.click('[data-testid="add-rect"]');
 
-        // Drawing mode should be stopped
-        // Verify by checking no errors and rectangle was added
         await page.click('[data-testid="tab-layers"]');
-        await expect(page.locator('text=Rectangle').first()).toBeVisible();
+        await expect(page.locator('[data-layer-id]', { hasText: 'rect' })).toHaveCount(1);
     });
 });
 
@@ -64,10 +48,8 @@ test.describe('Shadow Plugin', () => {
         await page.click('[data-testid="tab-elements"]');
         await page.click('[data-testid="add-rect"]');
 
-        // Click shadow add button
         await page.click('[data-testid="add-shadow"]');
 
-        // Shadow controls should appear
         await expect(page.locator('input[placeholder="Blur"]')).toBeVisible();
     });
 
@@ -76,7 +58,8 @@ test.describe('Shadow Plugin', () => {
         await page.click('[data-testid="add-rect"]');
         await page.click('[data-testid="add-shadow"]');
 
-        const offsetXInput = page.locator('input[placeholder="X"]');
+        const shadowPanel = page.locator('div.bg-elevated').filter({ has: page.getByPlaceholder('Blur') });
+        const offsetXInput = shadowPanel.getByLabel('X');
         await offsetXInput.fill('15');
         await offsetXInput.blur();
 
@@ -88,7 +71,8 @@ test.describe('Shadow Plugin', () => {
         await page.click('[data-testid="add-rect"]');
         await page.click('[data-testid="add-shadow"]');
 
-        const offsetYInput = page.locator('input[placeholder="Y"]');
+        const shadowPanel = page.locator('div.bg-elevated').filter({ has: page.getByPlaceholder('Blur') });
+        const offsetYInput = shadowPanel.getByLabel('Y');
         await offsetYInput.fill('20');
         await offsetYInput.blur();
 
@@ -112,12 +96,12 @@ test.describe('Shadow Plugin', () => {
         await page.click('[data-testid="add-rect"]');
         await page.click('[data-testid="add-shadow"]');
 
-        // Find shadow color input (likely the last color input in shadow section)
-        const shadowSection = page.locator('text=Shadow').locator('..');
-        const colorInput = shadowSection.locator('input[type="color"]');
+        const colorTrigger = page.locator('[data-testid="input-shadow-color"]');
+        await colorTrigger.click();
+        await page.getByLabel('Hex value').fill('#ff0000');
 
-        await colorInput.fill('#ff0000');
-        await expect(colorInput).toHaveValue('#ff0000');
+        await expect(colorTrigger).toHaveAttribute('data-color', /ff0000/i);
+        await page.keyboard.press('Escape');
     });
 
     test('should disable shadow with toggle', async ({ page }) => {
@@ -125,12 +109,11 @@ test.describe('Shadow Plugin', () => {
         await page.click('[data-testid="add-rect"]');
         await page.click('[data-testid="add-shadow"]');
 
-        // Find shadow toggle switch
-        const shadowToggle = page.locator('button[role="switch"]').first();
-        await shadowToggle.click();
+        const shadowPanel = page.locator('div.bg-elevated').filter({ has: page.getByPlaceholder('Blur') });
+        await shadowPanel.getByRole('switch').click();
 
-        // Shadow inputs might hide
-        await expect(shadowToggle).toHaveAttribute('aria-checked', 'false');
+        await expect(shadowPanel).toHaveCount(0);
+        await expect(page.getByPlaceholder('Blur')).toHaveCount(0);
     });
 });
 
@@ -154,19 +137,15 @@ test.describe('Export Plugin', () => {
     });
 
     test('should trigger PNG download', async ({ page }) => {
-        // Add something to canvas first
         await page.click('[data-testid="tab-elements"]');
         await page.click('[data-testid="add-rect"]');
 
-        // Go to export
         await page.click('button:has-text("Export")');
 
-        // Listen for download
         const downloadPromise = page.waitForEvent('download');
         await page.click('button:has-text("Download PNG")');
 
         const download = await downloadPromise;
-        // Verify download was triggered
         expect(download.suggestedFilename()).toContain('.png');
     });
 });

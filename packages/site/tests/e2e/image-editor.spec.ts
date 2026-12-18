@@ -1,26 +1,13 @@
 import { test, expect, type Page } from './fixtures'
 import { blockHeavyAssets, waitForHydration } from './helpers/e2e-utils'
 
-/**
- * End-to-end tests for the Image Editor tool (/tools/image-editor).
- *
- * The editor is a fabric.js canvas driven by three panels:
- *  - Header: history (undo/redo), zoom, save/export
- *  - Left sidebar: Templates / Elements / Text / Uploads / Layers tabs
- *  - Right properties panel: Design & Export tabs
- */
-
 test.describe('Image Editor', () => {
   test.beforeEach(async ({ page }) => {
     await blockHeavyAssets(page)
     await page.goto('/tools/image-editor')
     await waitForHydration(page)
-    // The floating "Open tutorials" widget (fixed bottom-right) intercepts
-    // clicks on the lower part of the properties panel — hide it for the editor.
     await page.addStyleTag({ content: '.fixed.bottom-6.right-6.z-50 { display: none !important; }' })
-    // Canvas + workspace frame are initialised by fabric.js on mount
     await expect(page.locator('#workspace canvas.editor').first()).toBeVisible()
-    // Layers panel needs a beat to subscribe to canvas events
     await expect(layerCountText(page)).toBeVisible({ timeout: 10000 })
   })
 
@@ -28,7 +15,7 @@ test.describe('Image Editor', () => {
     test('renders header with title and action buttons', async ({ page }) => {
       const header = page.locator('header').first()
       await expect(header).toBeVisible()
-      await expect(header.getByText('Image Editor')).toBeVisible()
+      await expect(header.getByLabel('Design title')).toHaveValue('Untitled design')
       await expect(page.getByTestId('btn-undo')).toBeVisible()
       await expect(page.getByTestId('btn-redo')).toBeVisible()
       await expect(header.getByRole('button', { name: 'Save', exact: true })).toBeVisible()
@@ -36,8 +23,7 @@ test.describe('Image Editor', () => {
     })
 
     test('shows a zoom level percentage', async ({ page }) => {
-      const zoomLabel = page.locator('header .font-mono')
-      await expect(zoomLabel).toHaveText(/\d+%/)
+      await expect(page.getByTestId('zoom-level')).toHaveText(/\d+%/)
     })
 
     test('renders all five sidebar tool tabs', async ({ page }) => {
@@ -46,10 +32,9 @@ test.describe('Image Editor', () => {
       }
     })
 
-    test('defaults to the Layers tab with at least one object (the workspace frame)', async ({ page }) => {
-      await expect(page.locator('h2')).toContainText(/layers/i)
-      const count = await countLayers(page)
-      expect(count).toBeGreaterThanOrEqual(1)
+    test('defaults to the Layers tab with an empty canvas', async ({ page }) => {
+      await expect(page.locator('aside h2')).toHaveText('Layers')
+      await expectLayerCount(page, 0)
     })
 
     test('shows page title in document head', async ({ page }) => {
@@ -85,18 +70,25 @@ test.describe('Image Editor', () => {
 
   test.describe('Sidebar tabs', () => {
     test('switches between all tabs and updates the panel title', async ({ page }) => {
-      for (const id of ['templates', 'elements', 'text', 'uploads', 'layers']) {
+      const titles: Array<[string, string]> = [
+        ['templates', 'Templates'],
+        ['elements', 'Shapes'],
+        ['text', 'Text'],
+        ['uploads', 'Uploads'],
+        ['layers', 'Layers'],
+      ]
+      for (const [id, title] of titles) {
         await page.getByTestId(`tab-${id}`).click()
-        await expect(page.locator('h2')).toHaveText(new RegExp(id, 'i'))
+        await expect(page.locator('aside h2')).toHaveText(title)
       }
     })
 
-    test('Elements tab shows basic shapes and brush controls', async ({ page }) => {
+    test('Elements tab shows basic shapes and the draw control', async ({ page }) => {
       await page.getByTestId('tab-elements').click()
       await expect(page.getByTestId('add-rect')).toBeVisible()
       await expect(page.getByTestId('add-circle')).toBeVisible()
       await expect(page.getByTestId('add-triangle')).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Enable Brush' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Draw', exact: true })).toBeVisible()
     })
 
     test('Text tab shows heading, subheading and body presets', async ({ page }) => {
@@ -106,15 +98,16 @@ test.describe('Image Editor', () => {
       await expect(page.getByRole('button', { name: 'Add body text' })).toBeVisible()
     })
 
-    test('Uploads tab shows upload button', async ({ page }) => {
+    test('Uploads tab shows the upload dropzone', async ({ page }) => {
       await page.getByTestId('tab-uploads').click()
-      await expect(page.getByRole('button', { name: 'Upload Image' })).toBeVisible()
+      await expect(page.locator('aside input[type="file"][accept="image/*"]').first()).toBeAttached()
+      await expect(page.getByText('Drop images here or browse. Uploads are added as layers.').first()).toBeVisible()
     })
 
-    test('Templates tab shows built-in template and upload control', async ({ page }) => {
+    test('Templates tab shows JSON import and the template library', async ({ page }) => {
       await page.getByTestId('tab-templates').click()
-      await expect(page.getByRole('button', { name: 'Upload Template' })).toBeVisible()
-      await expect(page.getByText('Poster Simple')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Import JSON template' })).toBeVisible()
+      await expect(page.getByText('Template library')).toBeVisible()
     })
   })
 
@@ -126,7 +119,7 @@ test.describe('Image Editor', () => {
 
       await page.getByTestId('add-rect').click()
       await expectLayerCount(page, countBefore + 1)
-      await expect(page.locator('.group.flex.items-center', { hasText: 'Rectangle' }).first()).toBeVisible()
+      await expect(page.locator('aside .group.flex.items-center', { hasText: 'rect' }).first()).toBeVisible()
     })
 
     test('adds a circle layer', async ({ page }) => {
@@ -136,7 +129,7 @@ test.describe('Image Editor', () => {
 
       await page.getByTestId('add-circle').click()
       await expectLayerCount(page, countBefore + 1)
-      await expect(page.locator('.group.flex.items-center', { hasText: 'Circle' }).first()).toBeVisible()
+      await expect(page.locator('aside .group.flex.items-center', { hasText: 'circle' }).first()).toBeVisible()
     })
 
     test('adds a triangle layer', async ({ page }) => {
@@ -146,7 +139,7 @@ test.describe('Image Editor', () => {
 
       await page.getByTestId('add-triangle').click()
       await expectLayerCount(page, countBefore + 1)
-      await expect(page.locator('.group.flex.items-center', { hasText: 'Triangle' }).first()).toBeVisible()
+      await expect(page.locator('aside .group.flex.items-center', { hasText: 'triangle' }).first()).toBeVisible()
     })
 
     test('adds text layers of different sizes', async ({ page }) => {
@@ -177,36 +170,33 @@ test.describe('Image Editor', () => {
       })
 
       await expectLayerCount(page, countBefore + 1)
-      await expect(page.locator('.group.flex.items-center', { hasText: 'Image' }).first()).toBeVisible()
+      await expect(page.locator('aside .group.flex.items-center', { hasText: 'Image' }).first()).toBeVisible()
     })
   })
 
   test.describe('Layer management', () => {
-    /** Adds one rect and one circle so the Layers tab has deterministic content. */
     async function addTwoShapes(page: Page) {
       await page.getByTestId('tab-elements').click()
       await page.getByTestId('add-rect').click()
       await page.getByTestId('add-circle').click()
-      // Layer rows only render while the Layers tab is active
       await page.getByTestId('tab-layers').click()
-      await page.locator('.group.flex.items-center', { hasText: 'Rectangle' }).first().waitFor()
-      await page.locator('.group.flex.items-center', { hasText: 'Circle' }).first().waitFor()
+      await page.locator('aside .group.flex.items-center', { hasText: 'rect' }).first().waitFor()
+      await page.locator('aside .group.flex.items-center', { hasText: 'circle' }).first().waitFor()
     }
 
     test('lists added layers newest first', async ({ page }) => {
       await addTwoShapes(page)
-      const rows = page.locator('.group.flex.items-center')
+      const rows = page.locator('aside .group.flex.items-center')
 
       const firstRow = await rows.first().innerText()
       const lastRow = await rows.last().innerText()
-      // Newest (Circle) is rendered first; workspace frame is last
-      expect(firstRow).toContain('Circle')
-      expect(lastRow).not.toContain('Circle')
+      expect(firstRow).toContain('circle')
+      expect(lastRow).not.toContain('circle')
     })
 
     test('selecting a layer shows transform properties', async ({ page }) => {
       await addTwoShapes(page)
-      await page.locator('.group.flex.items-center', { hasText: 'Rectangle' }).first().click()
+      await page.locator('aside .group.flex.items-center', { hasText: 'rect' }).first().click()
 
       const propsPanel = propsPanelLocator(page)
       await expect(propsPanel.getByText('Transform')).toBeVisible()
@@ -216,55 +206,52 @@ test.describe('Image Editor', () => {
 
     test('toggling visibility switches the eye icon state', async ({ page }) => {
       await addTwoShapes(page)
-      const row = page.locator('.group.flex.items-center', { hasText: 'Circle' }).first()
-      await row.click() // make sure it's hovered/visible
+      const row = page.locator('aside .group.flex.items-center', { hasText: 'circle' }).first()
+      const eyeButton = row.locator('button').first()
 
-      await row.locator('button').first().click()
-      await expect(row.locator('[class*="eye-off"]').first()).toBeVisible()
+      const iconMarkup = await eyeButton.innerHTML()
+      await eyeButton.click()
+      await expect.poll(async () => (await eyeButton.innerHTML()) !== iconMarkup).toBe(true)
 
-      await row.locator('button').first().click()
-      await expect(row.locator('[class*="eye-off"]').first()).not.toBeAttached()
+      await eyeButton.click()
+      await expect.poll(async () => (await eyeButton.innerHTML()) === iconMarkup).toBe(true)
     })
 
     test('deleting a layer removes it from the list', async ({ page }) => {
       await addTwoShapes(page)
       const countWithShapes = await countLayers(page)
 
-      const row = page.locator('.group.flex.items-center', { hasText: 'Circle' }).first()
+      const row = page.locator('aside .group.flex.items-center', { hasText: 'circle' }).first()
       await row.hover()
       await row.locator('button').last().click()
 
       await expectLayerCount(page, countWithShapes - 1)
-      await expect(page.locator('.group.flex.items-center', { hasText: 'Circle' })).toHaveCount(0)
+      await expect(page.locator('aside .group.flex.items-center', { hasText: 'circle' })).toHaveCount(0)
     })
 
     test('move layer down reorders the stack', async ({ page }) => {
       await addTwoShapes(page)
-      const circleRow = page.locator('.group.flex.items-center', { hasText: 'Circle' }).first()
+      const circleRow = page.locator('aside .group.flex.items-center', { hasText: 'circle' }).first()
 
-      // Row buttons: [0] visibility, [1] move up, [2] move down, [3] delete
       await circleRow.hover()
       await circleRow.locator('button').nth(2).click()
 
-      // Rectangle should now be first in the reversed list
-      const firstRow = await page.locator('.group.flex.items-center').first().innerText()
-      expect(firstRow).toContain('Rectangle')
+      const firstRow = await page.locator('aside .group.flex.items-center').first().innerText()
+      expect(firstRow).toContain('rect')
     })
   })
 
   test.describe('Templates', () => {
-    test('loading the Poster Simple template adds its objects', async ({ page }) => {
+    test('opening a public template loads its objects', async ({ page }) => {
       await page.getByTestId('tab-templates').click()
       const countBefore = await countLayers(page)
       await page.getByTestId('tab-templates').click()
 
-      await page.getByText('Poster Simple').click()
+      await page.getByText('Flash Sale Announcement').first().click()
 
-      // Template JSON contains a background rect + "Hello World" i-text,
-      // replacing the workspace objects
       await page.getByTestId('tab-layers').click()
       await expect(
-        page.locator('.group.flex.items-center', { hasText: 'Text' }).first(),
+        page.locator('aside .group.flex.items-center', { hasText: 'headline' }).first(),
       ).toBeVisible({ timeout: 10000 })
       await expectLayerCountGreaterThanOrEqual(page, countBefore + 1)
     })
@@ -274,9 +261,9 @@ test.describe('Image Editor', () => {
     test('Design tab shows canvas settings when nothing is selected', async ({ page }) => {
       const propsPanel = propsPanelLocator(page)
       await expect(propsPanel.getByText('Canvas')).toBeVisible()
-      await expect(propsPanel.getByText('Rulers')).toBeVisible()
-      await expect(propsPanel.getByText('Snap to Guides')).toBeVisible()
-      for (const preset of ['IG Post', 'Story', 'Full HD', 'Facebook Cover']) {
+      await expect(propsPanel.getByTestId('toggle-rulers')).toBeVisible()
+      await expect(propsPanel.getByTestId('toggle-snap-to-guides')).toBeVisible()
+      for (const preset of ['IG Post', 'Story', 'Full HD', 'FB Cover']) {
         await expect(propsPanel.getByRole('button', { name: preset })).toBeVisible()
       }
     })
@@ -304,9 +291,11 @@ test.describe('Image Editor', () => {
     test('choosing a solid background reveals the color picker', async ({ page }) => {
       const propsPanel = propsPanelLocator(page)
       await propsPanel.getByTestId('select-bg-type').click()
-      await page.getByRole('option', { name: 'solid' }).click()
-      // UColorPicker renders a custom picker surface, not input[type=color]
-      await expect(propsPanel.locator('[data-slot="picker"]').first()).toBeAttached({ timeout: 5000 })
+      await page.getByRole('option', { name: 'Solid Color' }).click()
+      const pickButton = propsPanel.getByRole('button', { name: 'Pick color' })
+      await expect(pickButton).toBeVisible()
+      await pickButton.click()
+      await expect(page.getByLabel('Hex value')).toBeVisible()
     })
 
     test('shape selection exposes align, flip and rotate controls', async ({ page }) => {
@@ -326,13 +315,11 @@ test.describe('Image Editor', () => {
       await page.getByTestId('tab-elements').click()
       await page.getByTestId('add-rect').click()
 
-      const fillInput = propsPanelLocator(page).getByTestId('input-fill')
-      await expect(fillInput).toBeAttached()
-      await fillInput.evaluate((el: HTMLInputElement) => {
-        el.value = '#ff0000'
-        el.dispatchEvent(new Event('input'))
-      })
-      await expect(propsPanelLocator(page).getByText('Fill')).toBeVisible()
+      const fillTrigger = propsPanelLocator(page).getByTestId('input-fill')
+      await expect(fillTrigger).toBeAttached()
+      await fillTrigger.click()
+      await page.getByRole('button', { name: '#ef4444' }).click()
+      await expect(fillTrigger).toHaveAttribute('data-color', '#ef4444')
     })
 
     test('adding a shadow effect shows shadow inputs', async ({ page }) => {
@@ -342,8 +329,9 @@ test.describe('Image Editor', () => {
       const propsPanel = propsPanelLocator(page)
       await propsPanel.getByTestId('add-shadow').click()
       await expect(propsPanel.getByPlaceholder('Blur')).toBeVisible()
-      await expect(propsPanel.getByPlaceholder('X')).toBeVisible()
-      await expect(propsPanel.getByPlaceholder('Y')).toBeVisible()
+      await expect(propsPanel.getByTestId('input-shadow-color')).toBeAttached()
+      const shadowGrid = propsPanel.getByPlaceholder('Blur').locator('xpath=ancestor::div[contains(@class, "grid")][1]')
+      await expect(shadowGrid.locator('input')).toHaveCount(3)
     })
 
     test('text selection exposes font family, size and style buttons', async ({ page }) => {
@@ -418,8 +406,9 @@ test.describe('Image Editor', () => {
       await page.getByTestId('tab-text').click()
       await page.getByRole('button', { name: 'Add a heading' }).click()
 
+      await page.getByTestId('btn-open-export').click()
       const downloadPromise = page.waitForEvent('download', { timeout: 15000 })
-      await page.locator('header').first().getByRole('button', { name: 'Export' }).click()
+      await propsPanelLocator(page).getByRole('button', { name: 'Export template JSON' }).click()
       const download = await downloadPromise
 
       expect(download.suggestedFilename()).toMatch(/^magic_sync_design_\d+\.json$/)
@@ -455,9 +444,8 @@ test.describe('Image Editor', () => {
   })
 })
 
-// ── helpers ────────────────────────────────────────────────────────
 function propsPanelLocator(page: Page) {
-  return page.locator('.w-\\[280px\\]')
+  return page.locator('[data-testid="right-panel"]')
 }
 
 async function readZoomPercent(page: Page): Promise<number> {
@@ -466,8 +454,6 @@ async function readZoomPercent(page: Page): Promise<number> {
 }
 
 function layerCountText(page: Page) {
-  // The panel renders the i18n copy "1 layer" / "{count} layers" (lowercase)
-  // — match the count, not the capitalisation.
   return page.locator('span', { hasText: /^\d+ [Ll]ayers?$/ }).first()
 }
 
@@ -478,7 +464,6 @@ async function countLayers(page: Page): Promise<number> {
 }
 
 async function expectLayerCount(page: Page, expected: number): Promise<void> {
-  // The "N layer(s)" counter lives inside the Layers tab panel
   await page.getByTestId('tab-layers').click()
   await expect(layerCountText(page)).toHaveText(new RegExp(`^${expected} [Ll]ayers?$`), { timeout: 5000 })
 }

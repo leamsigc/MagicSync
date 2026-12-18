@@ -1,15 +1,12 @@
 import { defineNuxtConfig } from 'nuxt/config'
+import { useNuxt } from 'nuxt/kit'
 import { readdirSync, statSync, existsSync } from 'fs'
 import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
-import { evlogRedact } from "../shared/config/evlog-redact"
+import { evlogRedact } from "../shared/config/evlog-redact.ts"
 
 const currentDir = dirname(fileURLToPath(import.meta.url))
 
-// Blog posts live at /blogs/<slug> but were historically also reachable (as
-// soft-404s) at root level because the sitemap emitted unprefixed paths.
-// Generate 301s from the content directory so any crawled root-level URL
-// passes its signals to the canonical /blogs/<slug> version.
 function collectBlogSlugs(dir: string, base = ''): string[] {
   const slugs: string[] = []
   if (!existsSync(dir)) return slugs
@@ -28,12 +25,12 @@ function collectBlogSlugs(dir: string, base = ''): string[] {
 
 const blogSlugs = collectBlogSlugs(join(currentDir, '../content/content/en/blogs'))
 const blogRootRedirects = Object.fromEntries(
-  blogSlugs.map(slug => [`/${slug}`, { redirect: { to: `/blogs/${slug}`, statusCode: 301 } }])
+  blogSlugs.map(slug => [`/${slug}`, { redirect: { to: `/blogs/${slug}`, status: 301 } }])
 )
 
-// https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2026-09-07',
+  nitroLegacy: true,
   routeRules: {
     // nuxt-ai-ready v3 (bundled by @nuxtjs/seo v6) negotiates Markdown on the
     // `Accept` header. A cached SWR response keyed without `accept` skips that
@@ -42,10 +39,6 @@ export default defineNuxtConfig({
     "/blog": { swr: true, cache: { varies: ['accept'] } },
     "/blog/**": { swr: 1200, cache: { varies: ['accept'] } },
     "/app/**": { swr: false, robots: false, prerender: false },
-    // Baseline security headers for every response. The CSP is intentionally
-    // conservative-but-practical: Nuxt hydrates with inline scripts, so
-    // 'unsafe-inline' stays until a nonce strategy lands — object-src,
-    // base-uri, frame-ancestors and form-action still do real work.
     '/**': {
       headers: {
         'X-Content-Type-Options': 'nosniff',
@@ -70,26 +63,17 @@ export default defineNuxtConfig({
         ].join('; '),
       },
     },
-    // No CORS on the authenticated API: the app is same-origin. The CLI and
-    // MCP clients send credentials as headers and are not browser callers.
     '/api/v1/**': {
       cors: false
     },
-    // Cross-origin isolation for on-device WASM tools (TTS, etc.)
-    // — copied here so Vite dev-server middleware also picks them up.
     '/app/tools/**': {
       headers: {
         'Cross-Origin-Opener-Policy': 'same-origin',
         'Cross-Origin-Embedder-Policy': 'credentialless',
       },
     },
-    // `/home` is an exact duplicate of `/` — consolidate all signals on `/`.
-    '/home': { redirect: { to: '/', statusCode: 301 } },
+    '/home': { redirect: { to: '/', status: 301 } },
     ...blogRootRedirects,
-    // Dev/internal routes: emit `X-Robots-Tag: noindex` so Google drops them.
-    // NOTE: intentionally NOT blocked in robots.txt — a crawl block would
-    // prevent Google from re-crawling and seeing the noindex. They are also
-    // removed from the sitemap (see sitemap.exclude below).
     '/ui-preview/**': { robots: false },
     '/es/ui-preview/**': { robots: false },
     '/de/ui-preview/**': { robots: false },
@@ -100,21 +84,11 @@ export default defineNuxtConfig({
     '/fr/twitter-mock': { robots: false },
     '/_scripts': { robots: false },
   },
-  // debug: true,
   experimental: {
-    viteEnvironmentApi: true,
     typescriptPlugin: true,
     nitroAutoImports: true,
-    // The Apple-style calendar slides its grid with the View Transitions API;
-    // `::view-transition-*` rules for it live in packages/ui/app/assets/css/main.css
     viewTransition: true
   },
-  future: {
-    compatibilityVersion: 5
-  },
-  // Sourcemaps off in committed config: every client, server and Nitro chunk
-  // otherwise emits a .map, which costs minutes per production build.
-  // Re-enable locally with NUXT_SOURCEMAP=1 when prod debugging needs stacks.
   sourcemap: {
     server: process.env.NUXT_SOURCEMAP === '1',
     client: process.env.NUXT_SOURCEMAP === '1',
@@ -127,26 +101,17 @@ export default defineNuxtConfig({
   },
 
   nitro: {
+    scanSuffixes: ['test', 'ban', 'unban'],
     serverOptions: {
       timeout: 300000,
     },
-    // papaparse must stay external: bundling it into the Nitro server output
-    // lets an SSR transform rewrite `typeof window` inside its worker-blob
-    // template string, producing unparseable JS that kills prerender with
-    // `RollupError: Expected ',', got 'undefined'`. Kept as a runtime
-    // require instead (used by bulk-scheduler csv-import.post.ts).
-    externals: {
-      external: ['papaparse'],
-      // unhead must be bundled, never external: Nitro's node_modules trace
-      // prunes .output/server/node_modules/unhead/dist down to minify.mjs
-      // only, so the runtime `unhead/server|utils|plugins` imports in
-      // nitro.mjs/entry.mjs/renderer/og-image crash boot with
-      // ERR_MODULE_NOT_FOUND unhead/dist/server.mjs — and the vite SSR pass
-      // rewrites other app-chunk imports to dangling pnpm-store relative
-      // paths (`../../../../unhead@3.4.2.../node_modules/unhead/dist/minify.mjs`).
-      // Inlining removes every runtime unhead resolution at once.
-      inline: ['unhead'],
-    },
+    // Nitro v3 replaced Nitro v2 `externals.inline` with `noExternals`.
+    // unhead must stay bundled, never external: the external trace can prune
+    // .output/server/node_modules/unhead/dist down to minify.mjs only, so the
+    // runtime `unhead/server|utils|plugins` imports in
+    // nitro.mjs/entry.mjs/renderer/og-image crash boot with
+    // ERR_MODULE_NOT_FOUND unhead/dist/server.mjs.
+    noExternals: ['unhead', 'twitter-api-v2'],
     experimental: {
       openAPI: true,
       tasks: true,
@@ -167,65 +132,42 @@ export default defineNuxtConfig({
   runtimeConfig: {
     APP_URL: process.env.NUXT_APP_URL,
     BASE_URL: process.env.NUXT_APP_URL,
-    // Database
     TURSO_DATABASE_URL: process.env.NUXT_TURSO_DATABASE_URL,
     TURSO_AUTH_TOKEN: process.env.NUXT_TURSO_AUTH_TOKEN,
-    // Session
-    SESSION_PASSWORD: process.env.NUXT_SESSION_PASSWORD,
-    // Better Auth
     BETTER_AUTH_SECRET: process.env.NUXT_BETTER_AUTH_SECRET,
     BETTER_AUTH_URL: process.env.NUXT_BETTER_AUTH_URL,
-    // Mailgun
     MAILGUN_API_KEY: process.env.NUXT_MAILGUN_API_KEY,
     MAILGUN_DOMAIN: process.env.NUXT_MAILGUN_DOMAIN,
     MAIL_FROM_EMAIL: process.env.NUXT_MAIL_FROM_EMAIL,
-    // File Storage
     FILE_STORAGE_MOUNT: process.env.NUXT_FILE_STORAGE_MOUNT,
-    // OpenAI
     OPENAI_API_KEY: process.env.NUXT_OPENAI_API_KEY,
-    // Pexels
     PEXELS_API_KEY: process.env.NUXT_PEXELS_API_KEY,
-    // Google Generative AI
     googleGenerativeAiApiKey: process.env.NUXT_GOOGLE_GENERATIVE_AI_API_KEY,
-    // Social media 
-    // Google
     GOOGLE_CLIENT_ID: process.env.NUXT_GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET: process.env.NUXT_GOOGLE_CLIENT_SECRET,
-    // Facebook
     FACEBOOK_CLIENT_ID: process.env.NUXT_FACEBOOK_CLIENT_ID,
     FACEBOOK_CLIENT_SECRET: process.env.NUXT_FACEBOOK_CLIENT_SECRET,
     FACEBOOK_CONFIG_ID: process.env.NUXT_FACEBOOK_CONFIG_ID,
-    // Tiktok
     TIKTOK_CLIENT_ID: process.env.NUXT_TIKTOK_CLIENT_ID,
     TIKTOK_CLIENT_SECRET: process.env.NUXT_TIKTOK_CLIENT_SECRET,
-    // Twitter
     TWITTER_CLIENT_ID: process.env.NUXT_TWITTER_CLIENT_ID,
     TWITTER_CLIENT_SECRET: process.env.NUXT_TWITTER_CLIENT_SECRET,
-    // LinkedIn
     LINKEDIN_CLIENT_ID: process.env.NUXT_LINKEDIN_CLIENT_ID,
     LINKEDIN_CLIENT_SECRET: process.env.NUXT_LINKEDIN_CLIENT_SECRET,
-    // GitHub
     GITHUB_CLIENT_ID: process.env.NUXT_GITHUB_CLIENT_ID,
     GITHUB_CLIENT_SECRET: process.env.NUXT_GITHUB_CLIENT_SECRET,
-    // Discord
     DISCORD_CLIENT_ID: process.env.NUXT_DISCORD_CLIENT_ID,
     DISCORD_CLIENT_SECRET: process.env.NUXT_DISCORD_CLIENT_SECRET,
-    // Reddit
     REDDIT_CLIENT_ID: process.env.NUXT_REDDIT_CLIENT_ID,
     REDDIT_CLIENT_SECRET: process.env.NUXT_REDDIT_CLIENT_SECRET,
-    // Dribbble
     DRIBBBLE_CLIENT_ID: process.env.NUXT_DRIBBBLE_CLIENT_ID,
     DRIBBBLE_CLIENT_SECRET: process.env.NUXT_DRIBBBLE_CLIENT_SECRET,
-    // YouTube
     YOUTUBE_CLIENT_ID: process.env.NUXT_YOUTUBE_CLIENT_ID,
     YOUTUBE_CLIENT_SECRET: process.env.NUXT_YOUTUBE_CLIENT_SECRET,
-    // Threads
     THREADS_CLIENT_ID: process.env.NUXT_THREADS_CLIENT_ID,
     THREADS_CLIENT_SECRET: process.env.NUXT_THREADS_CLIENT_SECRET,
-    // Instagram
     INSTAGRAM_CLIENT_ID: process.env.NUXT_INSTAGRAM_CLIENT_ID,
     INSTAGRAM_CLIENT_SECRET: process.env.NUXT_INSTAGRAM_CLIENT_SECRET,
-    // Wordpress
     WORDPRESS_CLIENT_ID: process.env.NUXT_WORDPRESS_CLIENT_ID,
     WORDPRESS_CLIENT_SECRET: process.env.NUXT_WORDPRESS_CLIENT_SECRET,
   },
@@ -248,14 +190,6 @@ export default defineNuxtConfig({
     '@local-monorepo/billing',
   ],
 
-  // Self-alias for the composition root. A handful of library components render
-  // copy that belongs to the page that mounts them (PostModalContent speaks for
-  // posts.json, the video-cropper panels speak for the cropper page's index.json).
-  // The root project has no `#layers/*` name, so before this alias those reads
-  // were 6-to-8 level `../..` traversals back into packages/site — correct, but
-  // invisible and one move away from breaking. `#site/...` makes every such read
-  // greppable. The correct long-term fix is a locale JSON per component; see
-  // .claude/patterns/layer-restructure.md.
   alias: {
     '#site': currentDir,
   },
@@ -267,9 +201,6 @@ export default defineNuxtConfig({
   },
   i18n: {
     vueI18n: join(currentDir, './translations/i18n.config.ts'),
-    // NUXT_APP_URL is unset in some deploys (Coolify) — fall back instead of
-    // emitting "baseUrl is required" on every SSR render. Must stay an
-    // absolute production URL for valid SEO hreflang/canonical tags.
     baseUrl: process.env.NUXT_APP_URL || process.env.NUXT_BASE_URL || process.env.APP_URL || 'https://magicsync.dev',
     locales: [
       { code: 'en', language: 'en-US', name: 'English' },
@@ -279,7 +210,6 @@ export default defineNuxtConfig({
     ],
     defaultLocale: 'en',
     strategy: 'prefix_except_default',
-    // bundle: ''
   },
   site: {
     url: "https://magicsync.dev",
@@ -288,13 +218,9 @@ export default defineNuxtConfig({
   sitemap: {
     exclude: [
       '/app/**',
-      // Dev/internal routes must never appear in the sitemap. They are ALSO
-      // noindexed via routeRules below (robots.txt blocking would prevent
-      // Google from re-crawling and honoring the noindex).
       '/ui-preview/**',
       '/twitter-mock',
       '/_scripts',
-      // Duplicate homepage variant — now 301'd to `/`.
       '/home',
     ],
   },
@@ -304,28 +230,12 @@ export default defineNuxtConfig({
     ]
   },
   ogImage: {
-    // zeroRuntime: true causes issues with dynamic content pages that use
-    // defineOgImage(page.value?.ogImage) — disable for stability
   },
-  // @nuxtjs/seo v6 bundles nuxt-ai-ready v3 (on by default): /llms.txt and bot
-  // negotiation come for free, no module entry needed. NOTE: a hand-written
-  // packages/site/public/llms.txt already exists — see the migration wiki.
   aiReady: {
-    // v3's optional DB-backed MCP "site tools" need drizzle-orm ^1.0.0-rc.4;
-    // this repo pins drizzle-orm 0.45.x (packages/db) and serves MCP tools via
-    // @nuxtjs/mcp-toolkit, so disable only the database sub-feature. llms.txt +
-    // bot negotiation stay on.
     database: false,
   },
-  //
-  // v6 also bundles nuxt-skew-protection v2 (on by default). This app ships a
-  // single Docker image with no rolling/push channel, so opt out — otherwise
-  // assets are persisted under node_modules/.cache/nuxt-seo/skew-protection.
   skewProtection: false,
   seoUtils: {
-    // twitter:card is deprecated — Open Graph is the modern standard.
-    // Disable automatic twitter meta inference so unhead doesn't emit
-    // `[unhead] twitter:card is deprecated` on every page view.
     automaticTwitterTags: false,
   },
   umami: {
@@ -339,15 +249,9 @@ export default defineNuxtConfig({
     env: {
       service: 'layer-site',
     },
-    // Optional: only log specific routes (supports glob patterns)
     include: ['/api/**'],
-    // Optional: exclude specific routes from logging
     exclude: ['/api/_nuxt_icon/**'],
   },
-  // Header rules live at top level (not under `nitro:`) so that
-  // Nuxt applies them through both production (Nitro) and dev mode.
-  // (Consolidated into the single `routeRules` block above — a duplicate
-  // key here used to silently overwrite the redirect/noindex rules.)
   vite: {
     // i18n 10.6.0 imports the Nuxt-only `#components` alias from its own
     // runtime. Vite 8 pre-bundle scan resolves `#` against the owning
@@ -363,12 +267,17 @@ export default defineNuxtConfig({
     // a runtime import instead (bulk-scheduler csvParser, used client-side by
     // csv-import/generate pages and server-side by csv-import.post.ts).
     ssr: {
-      external: ['papaparse'],
+      // @nuxtjs/mdc pushes 'yaml' into build.transpile, which makes Vite's
+      // SSR environment inline it. yaml's package exports resolve to its CJS
+      // dist under the Node condition, and Vite 8's module runner cannot
+      // evaluate CJS (`require is not defined`). Keep it external in dev SSR
+      // (native import() handles the CJS interop) while Nitro still bundles
+      // it via nitro.noExternals for production.
+      // dayjs is also CJS-only: without external it is inlined as raw CJS,
+      // whose module namespace has no default export, so every SSR component
+      // doing `import dayjs from 'dayjs'` crashes with "default is not a function".
+      external: ['papaparse', 'yaml', 'dayjs'],
     },
-    // Vite dev-server must also send the isolation headers so `/_nuxt/*`,
-    // `/@fs/*`, and `/@vite/*` responses carry them. Without this, the page
-    // HTML gets COOP/COEP via Nitro but the JS modules don't, so the page
-    // still reports `crossOriginIsolated === false`.
     server: {
       headers: {
         'Cross-Origin-Opener-Policy': 'same-origin',
@@ -384,6 +293,16 @@ export default defineNuxtConfig({
     }
   },
   hooks: {
+    // @nuxtjs/mdc pushes `yaml` into build.transpile. Nuxt 5's Vite SSR
+    // environment treats build.transpile as resolve.noExternal, so dev SSR
+    // evaluates yaml's CJS entry through the ESM module runner and fails
+    // with `require is not defined`. Keep yaml external instead — Node
+    // handles the CJS interop natively.
+    'modules:done': () => {
+      const nuxtApp = useNuxt()
+      nuxtApp.options.build.transpile = nuxtApp.options.build.transpile
+        .filter((entry) => entry !== 'yaml')
+    },
     'vite:config': (viteConfig) => {
       if (viteConfig.plugins) {
         for (const p of viteConfig.plugins) {

@@ -239,7 +239,7 @@ function applyFrame(preset: DeckFrame): void {
           />
         </UTooltip>
         <template #content>
-          <div class="w-56 space-y-1 p-1">
+          <div class="w-56 max-h-80 overflow-y-auto space-y-1 p-1">
             <button
               v-for="tpl in CAROUSEL_SLIDE_TEMPLATES"
               :key="tpl.key"

@@ -1,11 +1,6 @@
 import { test, expect, type APIRequestContext } from '@playwright/test'
 import { createTestUser, createActiveBusiness, type TestBusiness } from './helpers/e2e-utils'
 
-/**
- * T40 registry coverage: built-in seeding, skill/agent lifecycle, and
- * version snapshots through the real Nuxt server.
- */
-
 let authed: APIRequestContext
 let business: TestBusiness
 
@@ -23,7 +18,7 @@ test.describe('Skill/agent registry (T40)', () => {
     const first = await authed.post('/api/v1/agents/seed', { data: { businessId: business.id } })
     expect(first.ok()).toBeTruthy()
     const seeded = (await first.json()).data as { agents: number, skills: number }
-    expect(seeded.agents).toBeGreaterThanOrEqual(5)
+    expect(seeded.agents).toBeGreaterThanOrEqual(4)
     const second = await authed.post('/api/v1/agents/seed', { data: { businessId: business.id } })
     expect(((await second.json()).data as { agents: number }).agents).toBe(0)
   })

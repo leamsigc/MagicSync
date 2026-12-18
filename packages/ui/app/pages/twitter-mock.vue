@@ -1,10 +1,4 @@
 <script lang="ts" setup>
-/**
- * Component Description: Mock Twitter Page for Verification
- *
- * @author Ismael Garcia <leamsigc@leamsigc.com>
- * @version 0.0.1
- */
 
 
 const posts = [
@@ -59,14 +53,11 @@ setPageLayout('twitter-layout')
 
 <template>
   <main>
-    <!-- Editor at top of feed -->
     <TwitterMockEditor />
 
 
-    <!-- Feed -->
     <div class="my-10">
       <TwitterPostCard v-for="(post, index) in posts" :key="index" v-bind="post" />
-      <!-- Example with media slot -->
       <TwitterPostCard id="10" avatar="https://i.pravatar.cc/300?img=1" name="Alex Rivera" handle="@arivera_tech"
         timestamp="4h"
         content="Thinking about how AI is changing the landscape of social media. It is not about automation, it is about augmentation."
@@ -78,7 +69,6 @@ setPageLayout('twitter-layout')
         </template>
       </TwitterPostCard>
 
-      <!-- Example with Image -->
       <TwitterPostCard id="20" avatar="https://i.pravatar.cc/300?img=5" name="Orbit Official" handle="@orbit_app"
         timestamp="1d"
         content="We are launching our new bulk import feature today! Schedule 100 posts in under 5 minutes."
@@ -86,7 +76,7 @@ setPageLayout('twitter-layout')
         <template #media>
           <img
             src="https://images.unsplash.com/photo-1461749280684-dccba630e2f6?q=80&w=2669&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D"
-            class="w-full h-full object-cover" />
+            alt="" class="w-full h-full object-cover" />
         </template>
       </TwitterPostCard>
     </div>

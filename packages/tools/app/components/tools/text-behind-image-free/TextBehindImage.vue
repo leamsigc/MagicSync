@@ -3,17 +3,6 @@
 import TextBehindImageEditor from './TextBehindImageEditor.vue';
 const { t } = useI18n();
 
-/**
- *
- * Component Description:Desc
- *
- * @author Reflect-Media <reflect.media GmbH>
- * @version 0.0.1
- *
- * @todo [ ] Test the component
- * @todo [ ] Integration test.
- * @todo [✔] Update the typescript.
- */
 interface EditorProps {
   text?: string;
   baseImage: HTMLImageElement | null;
@@ -22,6 +11,7 @@ interface EditorProps {
 }
 
 const { isRunning, run, result, start, progress } = useImageTransformer();
+const toast = useToast();
 const viewState = ref<'EDITING' | 'PREVIEW' | 'REMOVE_BG'>('REMOVE_BG');
 
 const files = ref<File[]>([]);
@@ -66,19 +56,46 @@ const removeBg = async (file: File, i: number) => {
     }
   }
 };
-const editImage = () => {
-  viewState.value = 'EDITING';
-  const baseImage = new Image();
+// Data URLs (not blob:) are required here: the export library embeds images
+// by fetching their src, and the site CSP connect-src blocks blob:/data:
+// fetches. A data: src is already inline, so the export embeds it untouched.
+const readFileAsDataUrl = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error('FileReader failed'));
+    reader.readAsDataURL(file);
+  });
+
+const loadImage = (src: string): Promise<HTMLImageElement> =>
+  new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Image failed to load'));
+    image.src = src;
+  });
+
+const editImage = async () => {
   const baseFile = originalImage.value[0];
-  baseImage.src = URL.createObjectURL(baseFile as File);
-
-  editorProps.value.baseImage = baseImage;
-
-  const overlayImage = new Image();
-  overlayImage.src = URL.createObjectURL(result.value[0] as File);
-  editorProps.value.overlayImage = overlayImage;
-
-  editorProps.value.textOverImage = true;
+  const overlayFile = result.value[0];
+  if (!baseFile || !overlayFile) return;
+  try {
+    const [baseSrc, overlaySrc] = await Promise.all([
+      readFileAsDataUrl(baseFile),
+      readFileAsDataUrl(overlayFile),
+    ]);
+    const [baseImage, overlayImage] = await Promise.all([
+      loadImage(baseSrc),
+      loadImage(overlaySrc),
+    ]);
+    editorProps.value.baseImage = baseImage;
+    editorProps.value.overlayImage = overlayImage;
+    editorProps.value.textOverImage = true;
+    viewState.value = 'EDITING';
+  } catch (error) {
+    log.error({ message: 'Failed to prepare editor images', error: String(error) });
+    toast.add({ title: t('editor_load_failed'), color: 'error' });
+  }
 };
 
 onMounted(async () => {
@@ -152,39 +169,32 @@ const benefits = ref([
     <BaseHeader />
     <BaseBenefits v-if="viewState === 'REMOVE_BG'" :items="benefits">
       <template #title>
-        How it works
+        {{ t('how_it_works') }}
       </template>
       <template #subtitle>
-        Step by step guide
+        {{ t('step_by_step') }}
       </template>
       <template #description>
-        This tool will remove the background from the image and add the text over it.
-        then you can edit text and save the result.
+        {{ t('how_it_works_desc') }}
       </template>
     </BaseBenefits>
 
     <div class="min-h-screen flex flex-col overflow-hidden w-full">
-      <!-- Main Content Area -->
       <div class="flex flex-1 overflow-hidden w-full">
-        <!-- Center Canvas Area -->
         <main class="flex-1 flex items-center justify-center p-8 md:p-12 lg:p-16 relative overflow-hidden">
-          <!-- Outer Glow / Background Element -->
           <div class="absolute inset-0  opacity-50 blur-3xl" />
 
-          <!-- Canvas Representation -->
           <div class="w-full h-full  rounded-2xl shadow-2xl relative canvas-grid flex items-center justify-center">
 
-            <!-- Loading Overlay -->
             <div
 v-if="isLoading || isAnyImageInProgress"
               class="absolute inset-0 bg-gray-800/80  flex items-center justify-center rounded-2xl z-10">
               <div class="flex flex-col items-center space-y-4 text-gray-300">
                 <Icon name="svg-spinners:270-ring-with-bg" class="w-10 h-10" />
-                <span>Loading model & processing image</span>
+                <span>{{ t('loading_model') }}</span>
               </div>
             </div>
 
-            <!-- Screenshot Input Modal -->
             <div
 v-if="!isLoading && (viewState === 'REMOVE_BG' || !files.length)"
               class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2   p-5 rounded-xl  w-96 text-sm flex flex-col items-center space-y-4">
@@ -193,32 +203,28 @@ accept="image/*" :label="t('drop_image')" :description="t('drop_image_desc')"
                 :multiple="false" class="w-96 min-h-80" @update:model-value="onFileDrop" />
             </div>
 
-            <!-- Preview Area -->
             <div v-if="viewState === 'PREVIEW'" class="grid place-items-center md:grid-cols-1 py-8 mt-8 ">
-              <!-- Loading Indicator -->
               <div
 v-if="isRunning || result.length === 0"
                 class="flex flex-col items-center justify-center space-y-4 text-gray-300">
                 <Icon name="svg-spinners:270-ring-with-bg" class="w-10 h-10" />
-                <span>Processing image...</span>
+                <span>{{ t('processing_image') }}</span>
               </div>
 
-              <!-- Image Preview -->
               <section v-for="(file, index) in result" v-if="result.length > 0" :key="file.name" class="relative">
                 <NuxtImg :key="file.name" :src="getPreview(file)" alt="base image" class="rounded max-h-screen" />
                 <div
 v-if="isRunning"
                   class="absolute inset-0 bg-slate-950/80 text-blue-50 dark:bg-slate-950/60 flex items-center justify-center">
                   <Icon name="svg-spinners:270-ring-with-bg" />
-                  <div class="ml-5">Removing background ...</div>
+                  <div class="ml-5">{{ t('removing_background') }}</div>
                 </div>
                 <section class="absolute inset-0 grid place-content-center">
-                  <UButton @click="editImage">Use image</UButton>
+                  <UButton data-testid="tbi-use-image" @click="editImage">{{ t('use_image') }}</UButton>
                 </section>
               </section>
             </div>
 
-            <!-- Fabric Editor Area -->
             <section v-if="viewState === 'EDITING'" class="min-h-full min-w-full  mt-10">
               <TextBehindImageEditor
 v-if="editorProps.baseImage && editorProps.overlayImage && editorProps.text"
@@ -233,17 +239,13 @@ v-if="editorProps.baseImage && editorProps.overlayImage && editorProps.text"
   </section>
 </template>
 <style scoped>
-/* Optional: Add custom styles or overrides if needed */
-/* Style for the canvas grid background */
 .canvas-grid {
   background-image:
     linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
   background-size: 40px 40px;
-  /* Adjust grid size */
 }
 
-/* Custom scrollbar for webkit browsers */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -251,19 +253,16 @@ v-if="editorProps.baseImage && editorProps.overlayImage && editorProps.text"
 
 ::-webkit-scrollbar-track {
   background: #2d3748;
-  /* gray-800 */
   border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb {
   background: #4a5568;
-  /* gray-600 */
   border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
   background: #718096;
-  /* gray-500 */
 }
 
 

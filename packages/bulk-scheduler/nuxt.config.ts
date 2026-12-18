@@ -1,22 +1,20 @@
 import { defineNuxtConfig } from 'nuxt/config'
 import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
-import { evlogRedact } from "../shared/config/evlog-redact"
+import { evlogRedact } from "../shared/config/evlog-redact.ts"
 
 const currentDir = dirname(fileURLToPath(import.meta.url))
 
-// https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2026-09-07',
+  nitroLegacy: true,
   devtools: { enabled: process.env.NODE_ENV !== 'production' && !process.env.CI },
   experimental: {
-    viteEnvironmentApi: true,
+    nitroAutoImports: true,
     typescriptPlugin: true
   },
-  future: {
-    compatibilityVersion: 5
-  },
   nitro: {
+    scanSuffixes: ['test', 'ban', 'unban'],
     experimental: {
       openAPI: true,
     }
@@ -36,16 +34,13 @@ export default defineNuxtConfig({
       { code: 'fr', language: 'fr-FR', name: 'Français' }
     ],
     defaultLocale: 'en',
-    // bundle: ''
   },
   evlog: {
     redact: evlogRedact,
     env: {
       service: 'layer-bulk-scheduler',
     },
-    // Optional: only log specific routes (supports glob patterns)
     include: ['/api/**'],
-    // Optional: exclude specific routes from logging
     exclude: ['/api/_nuxt_icon/**'],
   },
 })

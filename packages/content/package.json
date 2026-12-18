@@ -21,6 +21,7 @@
     "@nuxtjs/sitemap": "catalog:",
     "@takumi-rs/core": "catalog:",
     "eslint": "catalog:",
+    "mocked-exports": "catalog:",
     "nuxt": "catalog:",
     "nuxt-og-image": "catalog:",
     "nuxt-schema-org": "catalog:",

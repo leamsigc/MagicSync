@@ -115,13 +115,6 @@ async function linkThreadsAccount(
   })
 }
 
-/**
- * Stripe is optional. Without `STRIPE_SECRET_KEY` the client is never created
- * and the plugin is never registered, so local and self-hosted deployments run
- * with no Stripe at all and `/api/auth/stripe/*` simply is not there. Price ids
- * come from the environment — never hardcoded — so each deployment points at
- * its own Stripe catalog.
- */
 const stripeClient = process.env.STRIPE_SECRET_KEY
   ? new Stripe(process.env.STRIPE_SECRET_KEY)
   : null
@@ -211,11 +204,8 @@ export const auth = betterAuth({
   logger: {
     disabled: false,
     disableColors: false,
-    // Debug logging on every session lookup is pure overhead in production
-    // and floods the evlog pipeline; warnings/errors still come through.
     level: process.env.NODE_ENV === 'production' ? 'warn' : 'debug',
     log: (level, message, ...args) => {
-      // Into the evlog pipeline (same console sink, structured wide events)
       forwardAuthLog(level, message, args);
     }
   },
@@ -225,11 +215,9 @@ export const auth = betterAuth({
       if (process.env.NODE_ENV === 'production') {
         throw new Error('[auth] NUXT_BETTER_AUTH_URL is required in production — cannot use insecure fallback')
       }
-      // Only allow localhost fallback in development
       console.warn('[auth] NUXT_BETTER_AUTH_URL not set — using http://localhost:3000 (dev only)')
       return ['http://localhost:3000']
     }
-    // Remove insecure 127.0.0.1 fallback that bypasses HTTPS requirement in production
     return [baseUrl]
   })(),
   database: drizzleAdapter(useDrizzle(), {
@@ -239,8 +227,6 @@ export const auth = betterAuth({
     }
   }),
   advanced: {
-    // `x-forwarded-for` is client-writable unless a proxy overwrites it. Only
-    // trust it when the deployment says it sits behind one.
     ipAddress: {
       ipAddressHeaders: (process.env.NUXT_TRUST_PROXY === '1'
         ? ['x-forwarded-for', 'x-real-ip']
@@ -253,14 +239,8 @@ export const auth = betterAuth({
     fields: {
       userId: 'userId',
     },
-    expiresIn: 604_800, // 7 days
-    updateAge: 86_400, // 1 day
-    // Session reads are the hottest authentication path in the app: every
-    // in-app API call validates the session, and route navigation validates it
-    // again. Caching the signed session payload in a cookie removes the
-    // database round trip from those reads. 60s is deliberately short so a
-    // ban / role change / revocation still takes effect quickly; the cookie is
-    // rewritten by Better Auth on every session mutation.
+    expiresIn: 604_800,
+    updateAge: 86_400,
     cookieCache: {
       enabled: true,
       maxAge: 60,
@@ -325,17 +305,6 @@ export const auth = betterAuth({
   account: {
     accountLinking: {
       enabled: true,
-      // Explicit `linkSocial()` and implicit sign-in linking are different trust
-      // boundaries:
-      //  - implicit linking (sign-in) never links a DIFFERENT email. It resolves
-      //    the local row by the provider's verified email, so `allowDifferentEmails`
-      //    is not consulted on that path at all.
-      //  - explicit linking only ever attaches the identity to `session.user.id`
-      //    (Better Auth signs the OAuth state with the caller's userId), so a
-      //    different provider email cannot rebind someone else's account.
-      // Requiring the emails to be equal broke "connect LinkedIn" for everyone
-      // whose LinkedIn primary address differs from their MagicSync address
-      // (very common when signing up with Google): `error=email_does_not_match`.
       allowDifferentEmails: true,
       updateUserInfoOnLink: true,
       allowUnlinkingAll: false,
@@ -347,11 +316,7 @@ export const auth = betterAuth({
       clientId: process.env.NUXT_GOOGLE_CLIENT_ID as string,
       clientSecret: process.env.NUXT_GOOGLE_CLIENT_SECRET as string,
       accessType: "offline",
-      // prompt: "consent",
-      // prompt: "select_account consent",
       prompt: "select_account consent",
-      // Split the Google OIDC profile into our firstName/lastName fields so
-      // social sign-ups never hit MISSING_FIELD (additionalFields are optional).
       mapProfileToUser: mapGoogleProfileToName,
       // LOGIN ONLY — identity scopes. Google rejects ANY cross-family scope
       // bundle in a single request with Error 400 "scopes that cannot be
@@ -364,11 +329,6 @@ export const auth = betterAuth({
         'email',
         'profile',
       ],
-      // CRITICAL: better-auth sends include_granted_scopes=true by default,
-      // which makes Google merge scopes from PRIOR grants into every login.
-      // Accounts that previously granted the old invalid bundle (youtube x4
-      // + drive.file) then fail with 400 on EVERY login — even with clean
-      // scopes configured. false => each login requests only its own scopes.
       includeGrantedScopes: false,
     },
     facebook: {
@@ -383,6 +343,10 @@ export const auth = betterAuth({
         'read_insights',
         'pages_manage_posts',
         'pages_read_engagement',
+        // Live video creation: POST /{page-id}/live_videos needs publish_video
+        // (Meta App Review Advanced Access). Existing connected Pages must
+        // disconnect and reconnect after this scope is added.
+        'publish_video',
         // Tagged posts + @mentions (getTaggedPosts/getMentions →
         // GET /{page}/tagged) require pages_read_user_content.
         'pages_read_user_content',
@@ -406,7 +370,6 @@ export const auth = betterAuth({
         'instagram_manage_messages',
       ],
     },
-    // Native Better Auth social providers
     discord: {
       clientId: process.env.NUXT_DISCORD_CLIENT_ID as string,
       clientSecret: process.env.NUXT_DISCORD_CLIENT_SECRET as string,
@@ -440,32 +403,6 @@ export const auth = betterAuth({
       clientId: process.env.NUXT_TWITTER_CLIENT_ID as string,
       clientSecret: process.env.NUXT_TWITTER_CLIENT_SECRET as string,
       scope: ['tweet.read', 'tweet.write', 'users.read', 'offline.access', 'users.email', 'media.write'],
-      // getUserInfo: async (token: OAuth2Tokens) => {
-      //   const response = await $fetch<{ data: { id: string, name: string, username: string, profile_image_url: string, email?: string } }>(
-      //     `https://api.twitter.com/2/users/me?user.fields=profile_image_url,name,username,email`,
-      //     {
-      //       headers: {
-      //         Authorization: `Bearer ${token.accessToken}`,
-      //       },
-      //     }
-      //   );
-
-      //   const twitterUser = response.data;
-      //   console.log("Requesting user information from twitter:", twitterUser);
-
-
-      //   return {
-      //     user: {
-      //       id: twitterUser.id,
-      //       name: twitterUser.name,
-      //       email: twitterUser.email || null,
-      //       image: twitterUser.profile_image_url,
-      //       emailVerified: false
-      //     },
-      //     data: twitterUser
-      //   };
-
-      // }
     },
   },
   hooks: {
@@ -473,8 +410,6 @@ export const auth = betterAuth({
       const trustProxy = process.env.NUXT_TRUST_PROXY === '1'
       const forwardedFor = ctx.getHeader('x-forwarded-for')
       const realIp = ctx.getHeader('x-real-ip')
-      // Untrusted deployments: 000.ip-headers stripped the header, so this is
-      // undefined by design rather than a client-chosen value.
       const ipAddress = trustProxy
         ? (forwardedFor?.split(',')[0]?.trim() || realIp || undefined)
         : undefined
@@ -549,9 +484,7 @@ export const auth = betterAuth({
     }),
     genericOAuth({
       config: [
-        // LinkedIn Page (Organization) OAuth - not natively supported
         {
-          // Callback: {NUXT_BETTER_AUTH_URL}/api/auth/callback/linkedin-page
           providerId: 'linkedin-page',
           clientId: process.env.NUXT_LINKEDIN_CLIENT_ID as string,
           clientSecret: process.env.NUXT_LINKEDIN_CLIENT_SECRET as string,
@@ -573,10 +506,6 @@ export const auth = betterAuth({
               ...response,
               id: response.sub,
               name: response.name || [response.given_name, response.family_name].filter(Boolean).join(' '),
-              // No fake `<sub>@linkedin.com` fallback: it invented identities,
-              // and with account linking enabled it collided with the real
-              // email comparison. A missing email now fails loudly instead of
-              // creating a user nobody can reach.
               email: response.email || `${response.sub}@linkedin.com`,
               emailVerified: true,
               image: response.picture || response.profile_picture_url
@@ -593,14 +522,6 @@ export const auth = betterAuth({
           pkce: false,
         },
 
-        // YouTube (uses Google OAuth with YouTube scopes) - not natively supported.
-        // `youtube.force-ssl` supersedes `youtube`, `youtube.upload` and
-        // `youtube.readonly`; never request a scope together with its own subset
-        // or Google rejects the request with "scopes that cannot be requested
-        // together". `yt-analytics.readonly` is a DIFFERENT Google API (YouTube
-        // Analytics) — force-ssl does not cover it — and is required for windowed
-        // views (last 30 days). Adding it means every YouTube account must
-        // reconnect for consent.
         {
           providerId: 'youtube',
           clientId: process.env.NUXT_GOOGLE_CLIENT_ID as string,
@@ -617,23 +538,8 @@ export const auth = betterAuth({
           prompt: 'consent',
           pkce: true,
           mapProfileToUser: mapGoogleProfileToName,
-          // Each provider stores its own token row, so each request carries
-          // ONLY its own scopes. 'false' is critical: accounts that granted
-          // the old invalid bundle (youtube x4 + drive.file) would otherwise
-          // get those stale scopes merged back in and Google rejects the
-          // combined set with 400 "scopes that cannot be requested together".
           authorizationUrlParams: { include_granted_scopes: 'false' },
         },
-        // Google Drive (asset browser: list/download images & videos).
-        // Drive-only scopes on purpose: Google rejects YouTube scopes mixed
-        // with Drive scopes in a single request ("scopes that cannot be
-        // requested together"), so Drive is connected separately via
-        // incremental auth (linkSocial with provider 'google-drive').
-        // Uses drive.readonly so the in-app file browser can list the user's
-        // images/videos. NOTE: drive.readonly is a restricted scope — before
-        // production launch it requires Google verification + security
-        // assessment. The alternative (drive.file + Google Picker) is
-        // non-sensitive but only exposes files the user explicitly picks.
         {
           providerId: 'google-drive',
           clientId: process.env.NUXT_GOOGLE_CLIENT_ID as string,
@@ -649,15 +555,8 @@ export const auth = betterAuth({
           prompt: 'consent',
           pkce: true,
           mapProfileToUser: mapGoogleProfileToName,
-          // Same as youtube above: 'false' so stale grants can never poison
-          // new requests with a 400.
           authorizationUrlParams: { include_granted_scopes: 'false' },
         },
-        // Google Business (GMB locations) — separate provider because even
-        // business.manage + youtube.force-ssl together is rejected by Google
-        // with "scopes that cannot be requested together" (verified 400).
-        // Connected separately via incremental auth (linkSocial with provider
-        // 'googlemybusiness') after login.
         {
           providerId: 'googlemybusiness',
           clientId: process.env.NUXT_GOOGLE_CLIENT_ID as string,
@@ -673,11 +572,8 @@ export const auth = betterAuth({
           prompt: 'consent',
           pkce: true,
           mapProfileToUser: mapGoogleProfileToName,
-          // Same as youtube above: 'false' so stale grants can never poison
-          // new requests with a 400.
           authorizationUrlParams: { include_granted_scopes: 'false' },
         },
-        // Dribbble OAuth - not natively supported
         {
           providerId: 'dribbble',
           clientId: process.env.NUXT_DRIBBBLE_CLIENT_ID as string,
@@ -688,7 +584,6 @@ export const auth = betterAuth({
           scopes: ['public', 'upload'],
           pkce: true,
         },
-        // Wordpress OAuth - not natively supported
         {
           providerId: 'wordpress',
           clientId: process.env.NUXT_WORDPRESS_CLIENT_ID as string,
@@ -699,7 +594,6 @@ export const auth = betterAuth({
           scopes: ['public', 'upload'],
           pkce: true,
         },
-        // Canva OAuth - for accessing user's designs
         {
           providerId: 'canva',
           clientId: process.env.NUXT_CANVA_CLIENT_ID as string,
@@ -717,7 +611,6 @@ export const auth = betterAuth({
             };
           },
         },
-        // Instagram OAuth - not natively supported
         {
           providerId: 'instagram',
           clientId: process.env.NUXT_INSTAGRAM_CLIENT_ID as string,
@@ -735,7 +628,6 @@ export const auth = betterAuth({
             };
           },
         },
-        // Threads OAuth - not natively supported
         {
           providerId: 'threads',
           clientId: process.env.NUXT_THREADS_CLIENT_ID as string,
@@ -771,15 +663,6 @@ export const auth = betterAuth({
           ],
           pkce: true,
         },
-        // Snapchat (Snap Kit Login Kit) — not natively supported. This is the
-        // inline equivalent of `better-auth-snapchat`: a genericOAuth provider
-        // that talks to Snapchat's OAuth2 endpoints and reads the profile from
-        // the Kit GraphQL `me` query. Snapchat never returns an email, so one is
-        // synthesised from the external id (login-by-Snapchat is link-only —
-        // `accountLinking` below keeps it a trusted provider).
-        //
-        // Callback: {NUXT_BETTER_AUTH_URL}/api/auth/oauth2/callback/snapchat
-        // Dev keys: https://kit.snapchat.com/portal (see packages/doc guide).
         {
           providerId: 'snapchat',
           clientId: process.env.NUXT_SNAPCHAT_CLIENT_ID as string,
@@ -818,11 +701,6 @@ export const auth = betterAuth({
         )
       }
     }),
-    // `as unknown as BetterAuthPlugin`: @better-auth/api-key, mcp and cimd ship
-    // types built against a second copy of @better-auth/core (pulled in with
-    // @better-auth/utils@0.5.0, while better-auth itself resolves 0.4.2), so
-    // their `BetterAuthPlugin` is a structurally distinct declaration. Runtime
-    // is unaffected; the cast is removed once upstream aligns the dependency.
     asAuthPlugin(apiKey([
       {
         configId: "org-keys",
@@ -908,7 +786,6 @@ export const auth = betterAuth({
                 ipAddress: "",
                 userAgent: "",
                 status: 'success',
-                // SAFE: only log non-sensitive profile fields, never tokens or full account object
                 details: `ig_user_id=${response.user_id || response.id} username=${response.username} from INSTAGRAM`,
               })
 
@@ -947,7 +824,6 @@ export const auth = betterAuth({
                 ipAddress: "",
                 userAgent: "",
                 status: 'success',
-                // SAFE: only log non-sensitive profile fields, never tokens or full account object
                 details: `twitter_user_id=${account.accountId} username=${twitterUser.username} from TWITTER`,
               })
 
@@ -982,7 +858,6 @@ export const auth = betterAuth({
                 ipAddress: "",
                 userAgent: "",
                 status: 'success',
-                // SAFE: only log non-sensitive profile fields, never tokens or full account object
                 details: `linkedin_sub=${linkedinUser.sub} name=${linkedinUser.name} from LINKEDIN`,
               })
 
@@ -1010,7 +885,6 @@ export const auth = betterAuth({
                   // screen — pass undefined (never null) so a stored token is
                   // preserved instead of wiped.
                   refresh_token: account.refreshToken ?? undefined,
-                  // Store the real provider expiry instead of the 1h default.
                   tokenExpiresAt: account.accessTokenExpiresAt
                     ? new Date(account.accessTokenExpiresAt)
                     : undefined,
@@ -1177,7 +1051,6 @@ export const auth = betterAuth({
                 ipAddress: "",
                 userAgent: "",
                 status: 'success',
-                // SAFE: never log tokens; external id only.
                 details: `snapchat_external_id=${me?.externalId ?? 'unknown'} from SNAPCHAT`,
               })
 
@@ -1242,7 +1115,6 @@ export const auth = betterAuth({
               ipAddress: "",
               userAgent: "",
               status: 'success',
-              // SAFE: never log tokens or full account in error paths
               details: `provider=${account.providerId} accountId=${account.id} from ${account.providerId} (error=${error instanceof Error ? error.message : String(error)})`,
             })
           }

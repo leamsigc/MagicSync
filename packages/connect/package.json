@@ -27,8 +27,13 @@
     "@local-monorepo/auth": "workspace:*",
     "@local-monorepo/db": "workspace:*",
     "@local-monorepo/ui": "workspace:*",
+    "@nuxt/ui": "catalog:",
+    "@vueuse/core": "catalog:",
     "comark": "catalog:",
     "comark-seo": "catalog:",
-    "vue-stream-markdown": "catalog:"
+    "drizzle-orm": "catalog:",
+    "ofetch": "^1.5.1",
+    "vue-stream-markdown": "catalog:",
+    "zod": "catalog:"
   }
 }

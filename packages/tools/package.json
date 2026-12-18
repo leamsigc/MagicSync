@@ -14,12 +14,16 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "catalog:",
+    "@ai-sdk/openai": "catalog:",
     "@local-monorepo/assets": "workspace:*",
     "@local-monorepo/auth": "workspace:*",
     "@local-monorepo/db": "workspace:*",
     "@local-monorepo/ui": "workspace:*",
+    "@vueuse/core": "catalog:",
     "canvas": "catalog:",
-    "fflate": "^0.8.2",
+    "cheerio": "catalog:",
+    "fflate": "^0.8.4",
     "papaparse": "^5.5.2"
   },
   "devDependencies": {

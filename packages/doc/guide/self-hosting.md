@@ -97,7 +97,7 @@ NUXT_TURSO_AUTH_TOKEN=<same-as-JWT>
 NUXT_HOST=0.0.0.0
 NUXT_APP_URL=https://your-domain.com
 NUXT_BASE_URL=https://your-domain.com
-NUXT_SESSION_PASSWORD=<generate-openssl-rand-hex-32>
+NUXT_APP_SECRET=<generate-openssl-rand-hex-32>
 
 # ============================================================
 # BETTER AUTH
@@ -141,7 +141,7 @@ Run the following commands to generate secure random values:
 ```bash
 openssl rand -hex 32  # JWT
 openssl rand -hex 32  # SQLD_AUTH_JWT_KEY
-openssl rand -hex 32  # NUXT_SESSION_PASSWORD
+openssl rand -hex 32  # NUXT_APP_SECRET
 openssl rand -hex 32  # NUXT_BETTER_AUTH_SECRET
 openssl rand -hex 32  # BETTER_AUTH_SECRET
 openssl rand -hex 32  # NUXT_PUBLISH_SECRET
@@ -324,7 +324,7 @@ docker compose restart site
 ### Cannot log in
 
 1. Verify that `NUXT_BETTER_AUTH_SECRET` is set.
-2. Verify that `NUXT_SESSION_PASSWORD` is set.
+2. Verify that `NUXT_APP_SECRET` is set.
 3. Make sure you are using `https://` in production.
 
 ### Images or videos not uploading

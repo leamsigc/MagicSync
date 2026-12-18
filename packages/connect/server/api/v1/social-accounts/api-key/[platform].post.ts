@@ -2,6 +2,7 @@ import { socialMediaAccountService, type SocialMediaPlatform } from "#layers/Bas
 import { checkUserIsLogin } from "#layers/BaseAuth/server/utils/AuthHelpers"
 import { accessErrorStatus, requireBusinessOwner } from '#layers/BaseDB/server/utils/business-access'
 import { sanitizeSocialMediaAccount } from "#layers/BaseDB/server/services/social-media-account.service"
+import { validatePublicSiteUrl } from '#layers/BaseDB/server/utils/url-allowlist'
 
 /**
  * Accept a bare host (`pds.example.com`) or a full URL and return a normalized
@@ -14,10 +15,13 @@ function normalizeServiceUrl(input?: string): string {
   const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
   return withScheme.replace(/\/+$/, '')
 }
-/**
- * API Key / Credential-based authentication endpoint
- * Handles: bluesky, devto, wordpress
- */
+
+async function assertPublicServiceUrl(service: string): Promise<void> {
+  const siteUrlError = await validatePublicSiteUrl(service)
+  if (siteUrlError) {
+    throw createError({ statusCode: 400, statusMessage: siteUrlError })
+  }
+}
 export default defineEventHandler(async (event) => {
   const log = useLogger(event)
   try {
@@ -26,7 +30,6 @@ export default defineEventHandler(async (event) => {
 
     const body = await readBody(event)
 
-    // Verify user is logged in
     const user = await checkUserIsLogin(event)
     log.set({ userId: user.id })
 
@@ -53,12 +56,10 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    // Platform-specific validation and account creation
     let accountInfo: { id: string; name: string; accessToken: string, baseUrl: string, username: string, picture: string } | null = null
 
     switch (platform) {
       case 'bluesky': {
-        // Bluesky uses username (handle/email) and app password
         const { username, password, baseUrl } = credentials
 
         if (!username || !password) {
@@ -68,16 +69,13 @@ export default defineEventHandler(async (event) => {
           })
         }
 
-        // Validate credentials by attempting login
         const service = normalizeServiceUrl(baseUrl)
+        await assertPublicServiceUrl(service)
         try {
           const { AtpAgent } = await import('@atproto/api')
           const agent = new AtpAgent({ service })
           await agent.login({ identifier: username, password })
 
-          // Pass the plaintext credential: socialMediaAccountService is the
-          // single encryption boundary. Encrypting here double-encrypts.
-          // get user profile picture
           const profile = await agent.getProfile({ actor: username });
           const picture = profile.data.avatar || '';
 
@@ -94,7 +92,6 @@ export default defineEventHandler(async (event) => {
           log.error({ message: 'Bluesky authentication failed', platform, error })
           throw createError({
             statusCode: 401,
-            // Surface the real reason instead of a generic "invalid credentials".
             statusMessage: `Bluesky authentication failed: ${error instanceof Error ? error.message : String(error)}`
           })
         }
@@ -102,7 +99,6 @@ export default defineEventHandler(async (event) => {
       }
 
       case 'devto': {
-        // Dev.to uses API key
         const { apiKey } = credentials
 
         if (!apiKey) {
@@ -112,7 +108,6 @@ export default defineEventHandler(async (event) => {
           })
         }
 
-        // Validate API key by fetching user info
         try {
           const response = await fetch('https://dev.to/api/users/me', {
             headers: { 'api-key': apiKey }
@@ -142,7 +137,6 @@ export default defineEventHandler(async (event) => {
       }
 
       case 'wordpress': {
-        // WordPress uses site URL, username, and application password
         const { siteUrl, username, applicationPassword } = credentials
 
         if (!siteUrl || !username || !applicationPassword) {
@@ -152,7 +146,11 @@ export default defineEventHandler(async (event) => {
           })
         }
 
-        // Validate credentials by fetching user info
+        const siteUrlError = await validatePublicSiteUrl(siteUrl)
+        if (siteUrlError) {
+          throw createError({ statusCode: 400, statusMessage: siteUrlError })
+        }
+
         try {
           const authHeader = Buffer.from(`${username}:${applicationPassword}`).toString('base64')
           const response = await fetch(`${siteUrl}/wp-json/wp/v2/users/me`, {

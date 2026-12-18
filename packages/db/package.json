@@ -19,19 +19,24 @@
     "db:studio": "npx dotenv -e ../../.env -- drizzle-kit studio --config ./config/drizzle.config.ts"
   },
   "dependencies": {
+    "@atproto/api": "catalog:",
     "@local-monorepo/shared": "workspace:*",
     "better-auth": "catalog:",
     "dayjs": "catalog:",
     "drizzle-orm": "catalog:",
-    "evlog": "catalog:"
+    "evlog": "catalog:",
+    "googleapis": "catalog:",
+    "sharp": "catalog:",
+    "twitter-api-v2": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@libsql/client": "catalog:",
     "@nuxt/eslint": "catalog:",
-    "dotenv-cli": "^11.0.0",
+    "dotenv-cli": "^11.1.0",
     "drizzle-kit": "catalog:",
     "eslint": "catalog:",
-    "jose": "^6.2.13",
+    "jose": "^6.3.1",
     "nuxt": "catalog:",
     "typescript": "catalog:",
     "vue": "catalog:"

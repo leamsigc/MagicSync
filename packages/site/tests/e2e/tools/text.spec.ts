@@ -11,7 +11,6 @@ test.describe('Text and Font Plugin', () => {
         await page.click('[data-testid="tab-text"]');
         await page.click('button:has-text("Add a heading")');
 
-        // Verify text properties panel appears
         await expect(page.locator('h3:has-text("Text")')).toBeVisible();
     });
 
@@ -26,10 +25,10 @@ test.describe('Text and Font Plugin', () => {
         await page.click('[data-testid="tab-text"]');
         await page.click('button:has-text("Add a heading")');
 
-        const fontSelect = page.locator('[data-testid="select-font-family"]');
-        await fontSelect.selectOption('Roboto');
+        await page.locator('button[data-testid="select-font-family"]').click();
+        await page.getByRole('option', { name: 'Roboto' }).click();
 
-        await expect(fontSelect).toHaveValue('Roboto');
+        await expect(page.locator('button[data-testid="select-font-family"]')).toContainText('Roboto');
     });
 
     test('should change font size', async ({ page }) => {
@@ -48,10 +47,11 @@ test.describe('Text and Font Plugin', () => {
         await page.click('button:has-text("Add a heading")');
 
         const boldBtn = page.locator('[data-testid="btn-bold"]');
+        await expect(boldBtn).toHaveClass(/bg-inverted/);
         await boldBtn.click();
-
-        // Verify button is in active state
-        await expect(boldBtn).toHaveAttribute('variant', 'solid');
+        await expect(boldBtn).not.toHaveClass(/bg-inverted/);
+        await boldBtn.click();
+        await expect(boldBtn).toHaveClass(/bg-inverted/);
     });
 
     test('should apply italic formatting', async ({ page }) => {
@@ -59,9 +59,9 @@ test.describe('Text and Font Plugin', () => {
         await page.click('button:has-text("Add a heading")');
 
         const italicBtn = page.locator('[data-testid="btn-italic"]');
+        await expect(italicBtn).not.toHaveClass(/bg-inverted/);
         await italicBtn.click();
-
-        await expect(italicBtn).toHaveAttribute('variant', 'solid');
+        await expect(italicBtn).toHaveClass(/bg-inverted/);
     });
 
     test('should apply underline formatting', async ({ page }) => {
@@ -69,49 +69,54 @@ test.describe('Text and Font Plugin', () => {
         await page.click('button:has-text("Add a heading")');
 
         const underlineBtn = page.locator('[data-testid="btn-underline"]');
+        await expect(underlineBtn).not.toHaveClass(/bg-inverted/);
         await underlineBtn.click();
-
-        await expect(underlineBtn).toHaveAttribute('variant', 'solid');
+        await expect(underlineBtn).toHaveClass(/bg-inverted/);
     });
 
     test('should change text alignment', async ({ page }) => {
         await page.click('[data-testid="tab-text"]');
         await page.click('button:has-text("Add a heading")');
 
-        // Click center alignment
-        const centerAlignBtn = page.locator('button[icon="lucide:align-center"]').first();
+        const alignRow = page
+            .locator('[data-testid="btn-underline"]')
+            .locator('xpath=../following-sibling::div[1]');
+        const leftAlignBtn = alignRow.locator('button').nth(0);
+        const centerAlignBtn = alignRow.locator('button').nth(1);
+        await expect(leftAlignBtn).toHaveClass(/bg-inverted/);
         await centerAlignBtn.click();
-
-        await expect(centerAlignBtn).toHaveAttribute('variant', 'solid');
+        await expect(centerAlignBtn).toHaveClass(/bg-inverted/);
+        await expect(leftAlignBtn).not.toHaveClass(/bg-inverted/);
     });
 
     test('should change text color', async ({ page }) => {
         await page.click('[data-testid="tab-text"]');
         await page.click('button:has-text("Add a heading")');
 
-        // Find color input in text section (not fill section)
-        const textColorInput = page.locator('input[type="color"]').first();
-        await textColorInput.fill('#00ff00');
+        const textFill = page.locator('[data-testid="input-text-fill"]');
+        await textFill.click();
+        await page.getByLabel('Hex value').fill('#00ff00');
 
-        await expect(textColorInput).toHaveValue('#00ff00');
+        await expect(textFill).toHaveAttribute('data-color', /00ff00/i);
+        await page.keyboard.press('Escape');
     });
 
     test('should apply multiple text styles', async ({ page }) => {
         await page.click('[data-testid="tab-text"]');
         await page.click('button:has-text("Add a heading")');
 
-        // Change font
-        await page.locator('[data-testid="select-font-family"]').selectOption('Helvetica');
+        await page.locator('button[data-testid="select-font-family"]').click();
+        await page.getByRole('option', { name: 'Helvetica' }).click();
 
-        // Change size
-        await page.locator('[data-testid="input-font-size"]').fill('36');
+        const sizeInput = page.locator('[data-testid="input-font-size"]');
+        await sizeInput.fill('36');
+        await sizeInput.blur();
 
-        // Apply bold and italic
-        await page.click('[data-testid="btn-bold"]');
         await page.click('[data-testid="btn-italic"]');
 
-        // Verify all applied
-        await expect(page.locator('[data-testid="select-font-family"]')).toHaveValue('Helvetica');
-        await expect(page.locator('[data-testid="input-font-size"]')).toHaveValue('36');
+        await expect(page.locator('button[data-testid="select-font-family"]')).toContainText('Helvetica');
+        await expect(sizeInput).toHaveValue('36');
+        await expect(page.locator('[data-testid="btn-bold"]')).toHaveClass(/bg-inverted/);
+        await expect(page.locator('[data-testid="btn-italic"]')).toHaveClass(/bg-inverted/);
     });
 });

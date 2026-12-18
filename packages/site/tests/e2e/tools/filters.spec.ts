@@ -1,89 +1,84 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+
+const PNG_1PX = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+);
+
+// USlider renders a role="slider" span, not an input; each arrow press moves
+// 1 unit on the -100..100 scale.
+async function nudgeSlider(slider: Locator, target: number): Promise<void> {
+    const current = Number(await slider.getAttribute('aria-valuenow'));
+    const step = target >= current ? 1 : -1;
+    for (let value = current; value !== target; value += step) {
+        await slider.press(step > 0 ? 'ArrowRight' : 'ArrowLeft');
+    }
+    await expect(slider).toHaveAttribute('aria-valuenow', String(target));
+}
+
+function adjustmentSlider(page: Page, label: string) {
+    const labelLoc = page.locator('label', { hasText: new RegExp(`^${label}$`) });
+    return {
+        slider: labelLoc.locator('xpath=../..').getByRole('slider'),
+        valueText: labelLoc.locator('xpath=..').locator('span'),
+    };
+}
 
 test.describe('Image Filters', () => {
     test.beforeEach(async ({ page }) => {
         await page.goto('/tools/image-editor');
-        // Wait for canvas to be ready
         await page.waitForSelector('canvas.upper-canvas', { timeout: 10000 });
 
-        // Upload or add an image first (filters only work on images)
-        // For now, we'll use the upload functionality or assume a default image
-        // TODO: Add image loading logic here
+        await page.click('[data-testid="tab-uploads"]');
+        await page.locator('input[type="file"][accept="image/*"]').setInputFiles({
+            name: 'sample.png', mimeType: 'image/png', buffer: PNG_1PX,
+        });
+        await expect(page.locator('h3:has-text("Filters")')).toBeVisible({ timeout: 10000 });
     });
 
     test('should apply preset filters', async ({ page }) => {
-        // Need an image layer active
-        // For testing, we can add a sample image via sidebar upload
+        const presetSelect = page.getByRole('combobox');
+        await presetSelect.click();
+        await page.getByRole('option', { name: 'Grayscale' }).click();
 
-        // Switch to uploads or add image programmatically
-        await page.click('[data-testid="tab-uploads"]');
-
-        // Wait for image to be added and selected
-        // Then check if Filters section appears
-        await expect(page.locator('h3:has-text("Filters")')).toBeVisible({ timeout: 5000 });
-
-        // Test preset filters
-        const presetSelect = page.locator('select').filter({ hasText: 'None' }).first();
-        await presetSelect.selectOption('Grayscale');
-
-        // Verify filter was applied (visual check would be complex, so we verify UI state)
-        await expect(presetSelect).toHaveValue('Grayscale');
+        await expect(presetSelect).toContainText('Grayscale');
     });
 
     test('should adjust brightness filter', async ({ page }) => {
-        await page.click('[data-testid="tab-uploads"]');
-        await expect(page.locator('h3:has-text("Filters")')).toBeVisible({ timeout: 5000 });
+        const { slider, valueText } = adjustmentSlider(page, 'Brightness');
 
-        // Find Brightness slider
-        const brightnessSlider = page.locator('input[type="range"]').filter({
-            has: page.locator('label:has-text("Brightness")')
-        });
+        await nudgeSlider(slider, 50);
 
-        await brightnessSlider.fill('50');
-        await expect(brightnessSlider).toHaveValue('50');
+        await expect(valueText).toHaveText('50');
     });
 
     test('should adjust contrast filter', async ({ page }) => {
-        await page.click('[data-testid="tab-uploads"]');
-        await expect(page.locator('h3:has-text("Filters")')).toBeVisible({ timeout: 5000 });
+        const { slider, valueText } = adjustmentSlider(page, 'Contrast');
 
-        const contrastSlider = page.locator('input[type="range"]').filter({
-            has: page.locator('label:has-text("Contrast")')
-        });
+        await nudgeSlider(slider, -30);
 
-        await contrastSlider.fill('-30');
-        await expect(contrastSlider).toHaveValue('-30');
+        await expect(valueText).toHaveText('-30');
     });
 
     test('should adjust saturation filter', async ({ page }) => {
-        await page.click('[data-testid="tab-uploads"]');
-        await expect(page.locator('h3:has-text("Filters")')).toBeVisible({ timeout: 5000 });
+        const { slider, valueText } = adjustmentSlider(page, 'Saturation');
 
-        const saturationSlider = page.locator('input[type="range"]').filter({
-            has: page.locator('label:has-text("Saturation")')
-        });
+        await nudgeSlider(slider, 75);
 
-        await saturationSlider.fill('75');
-        await expect(saturationSlider).toHaveValue('75');
+        await expect(valueText).toHaveText('75');
     });
 
     test('should combine multiple filters', async ({ page }) => {
-        await page.click('[data-testid="tab-uploads"]');
-        await expect(page.locator('h3:has-text("Filters")')).toBeVisible({ timeout: 5000 });
+        const brightness = adjustmentSlider(page, 'Brightness');
+        const contrast = adjustmentSlider(page, 'Contrast');
+        const saturation = adjustmentSlider(page, 'Saturation');
 
-        // Apply multiple adjustments
-        const sliders = await page.locator('input[type="range"]').all();
+        await nudgeSlider(brightness.slider, 25);
+        await nudgeSlider(contrast.slider, 15);
+        await nudgeSlider(saturation.slider, -10);
 
-        // Brightness
-        await sliders[0].fill('25');
-        // Contrast
-        await sliders[1].fill('15');
-        // Saturation
-        await sliders[2].fill('-10');
-
-        // Verify all values set
-        await expect(sliders[0]).toHaveValue('25');
-        await expect(sliders[1]).toHaveValue('15');
-        await expect(sliders[2]).toHaveValue('-10');
+        await expect(brightness.valueText).toHaveText('25');
+        await expect(contrast.valueText).toHaveText('15');
+        await expect(saturation.valueText).toHaveText('-10');
     });
 });

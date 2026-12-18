@@ -1,17 +1,13 @@
-import { and, desc, eq, isNotNull } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm'
 import { useDrizzle } from '#layers/BaseDB/server/utils/drizzle'
 import { liveChatMessages, liveChatPollState, liveDestinations, socialMediaAccounts } from '#layers/BaseDB/db/schema'
 import { decryptKey } from '#layers/BaseAuth/server/utils/AuthHelpers'
 import { fetchFacebookLiveComments } from './facebook-live.service'
+import { fetchYouTubeLiveComments } from './youtube-live.service'
+import { isSupportedRelayPlatform, normalizeLivePlatformFilter, SUPPORTED_RELAY_PLATFORMS } from '../utils/platform'
 
-/**
- * Unified live chat relay.
- *
- * Polls the connected platform(s) for new comments, normalizes and dedupes
- * them into `live_chat_messages`, and fans them out to every SSE subscriber
- * (app panels and the OBS overlay). One timer per platform per session; the
- * timers live in the Nitro server process (self-hosted/Docker deployment).
- */
+const ACTIVE_DESTINATION_STATUSES = ['ready', 'live'] as const
+
 export interface NormalizedChatMessage {
   id: string
   sessionId: string
@@ -30,6 +26,21 @@ interface RelayState {
   subscribers: Set<Subscriber>
   timers: Map<string, ReturnType<typeof setInterval>>
   polling: Set<string>
+}
+
+interface ActiveDestination {
+  id: string
+  platform: string
+  liveVideoId: string
+  socialAccountId: string
+}
+
+interface NormalizedComment {
+  externalId: string
+  authorId: string | null
+  authorName: string | null
+  message: string
+  createdAt: Date | null
 }
 
 const relays = new Map<string, RelayState>()
@@ -58,122 +69,190 @@ function toNormalized(row: typeof liveChatMessages.$inferSelect): NormalizedChat
   }
 }
 
-async function pollFacebook(sessionId: string): Promise<void> {
+function pollKey(destination: ActiveDestination): string {
+  return `${destination.platform}:${destination.id}`
+}
+
+function normalizeComment(comment: NormalizedComment) {
+  return {
+    externalId: comment.externalId,
+    authorId: comment.authorId,
+    authorName: comment.authorName,
+    message: comment.message,
+    createdAt: comment.createdAt
+  }
+}
+
+async function getActiveDestinations(sessionId: string): Promise<ActiveDestination[]> {
   const db = useDrizzle()
-  const destination = await db
-    .select()
+  const rows = await db
+    .select({
+      id: liveDestinations.id,
+      platform: liveDestinations.platform,
+      liveVideoId: liveDestinations.liveVideoId,
+      socialAccountId: liveDestinations.socialAccountId
+    })
     .from(liveDestinations)
     .where(and(
       eq(liveDestinations.sessionId, sessionId),
-      eq(liveDestinations.platform, 'facebook'),
-      isNotNull(liveDestinations.liveVideoId)
+      inArray(liveDestinations.platform, [...SUPPORTED_RELAY_PLATFORMS]),
+      inArray(liveDestinations.status, [...ACTIVE_DESTINATION_STATUSES]),
+      isNotNull(liveDestinations.liveVideoId),
+      isNotNull(liveDestinations.socialAccountId)
     ))
-    .limit(1)
-    .get()
-  if (!destination?.socialAccountId || !destination.liveVideoId) return
+  return rows.filter((row): row is ActiveDestination => typeof row.liveVideoId === 'string' && typeof row.socialAccountId === 'string')
+}
 
+async function getAccessToken(socialAccountId: string): Promise<string | null> {
+  const db = useDrizzle()
   const account = await db
-    .select()
+    .select({ accessTokenEncrypted: socialMediaAccounts.accessTokenEncrypted, accessToken: socialMediaAccounts.accessToken })
     .from(socialMediaAccounts)
-    .where(eq(socialMediaAccounts.id, destination.socialAccountId))
+    .where(eq(socialMediaAccounts.id, socialAccountId))
     .get()
-  if (!account) return
+  if (!account) return null
+  return decryptKey(account.accessTokenEncrypted || account.accessToken)
+}
 
-  const token = await decryptKey(account.accessTokenEncrypted || account.accessToken)
-  if (!token) return
+async function getPollCursor(sessionId: string, platform: string): Promise<string | null> {
+  const db = useDrizzle()
+  const pollState = await db
+    .select({ cursor: liveChatPollState.cursor })
+    .from(liveChatPollState)
+    .where(and(eq(liveChatPollState.sessionId, sessionId), eq(liveChatPollState.platform, platform as never)))
+    .get()
+  return pollState?.cursor ?? null
+}
 
-  const state = stateFor(sessionId)
-  if (state.polling.has('facebook')) return
-  state.polling.add('facebook')
-
-  try {
-    const pollState = await db
-      .select()
-      .from(liveChatPollState)
-      .where(and(eq(liveChatPollState.sessionId, sessionId), eq(liveChatPollState.platform, 'facebook')))
-      .get()
-
-    const comments = await fetchFacebookLiveComments({
-      accessToken: token,
-      liveVideoId: destination.liveVideoId,
-      since: pollState?.cursor ?? null,
-      limit: 100
+async function savePollCursor(sessionId: string, platform: string, cursor: string): Promise<void> {
+  const db = useDrizzle()
+  await db
+    .insert(liveChatPollState)
+    .values({ sessionId, platform: platform as never, cursor, updatedAt: new Date() })
+    .onConflictDoUpdate({
+      target: [liveChatPollState.sessionId, liveChatPollState.platform],
+      set: { cursor, updatedAt: new Date() }
     })
-    if (comments.length === 0) return
+}
 
-    let newest: Date | null = null
-    for (const comment of comments) {
-      const inserted = await db
-        .insert(liveChatMessages)
-        .values({
-          id: crypto.randomUUID(),
-          sessionId,
-          platform: 'facebook',
-          externalId: comment.externalId,
-          authorId: comment.authorId,
-          authorName: comment.authorName,
-          message: comment.message,
-          createdAt: comment.createdAt,
-          receivedAt: new Date()
-        })
-        .onConflictDoNothing()
-        .returning({ id: liveChatMessages.id })
-      if (comment.createdAt && (!newest || comment.createdAt > newest)) newest = comment.createdAt
-      if (inserted.length === 0) continue
-      const row = await db
-        .select()
-        .from(liveChatMessages)
-        .where(eq(liveChatMessages.id, inserted[0]!.id))
-        .get()
-      if (!row) continue
-      const normalized = toNormalized(row)
-      for (const subscriber of state.subscribers) {
-        try {
-          subscriber(normalized)
-        } catch {
-          // A broken subscriber must not stop the relay.
-        }
-      }
-    }
-
-    if (newest) {
-      await db
-        .insert(liveChatPollState)
-        .values({ sessionId, platform: 'facebook', cursor: newest.toISOString(), updatedAt: new Date() })
-        .onConflictDoUpdate({
-          target: [liveChatPollState.sessionId, liveChatPollState.platform],
-          set: { cursor: newest.toISOString(), updatedAt: new Date() }
-        })
-    }
-  } catch (error) {
-    log.warn({ message: 'Facebook live chat poll failed', error: error instanceof Error ? error.message : String(error) })
-  } finally {
-    state.polling.delete('facebook')
+function notifySafely(subscriber: Subscriber, message: NormalizedChatMessage): void {
+  try {
+    subscriber(message)
+  } catch {
+    return
   }
+}
+
+async function fanOutComment(state: RelayState, message: NormalizedChatMessage): Promise<void> {
+  for (const subscriber of state.subscribers) {
+    notifySafely(subscriber, message)
+  }
+}
+
+async function insertComment(sessionId: string, platform: string, comment: NormalizedComment): Promise<NormalizedChatMessage | null> {
+  const db = useDrizzle()
+  const inserted = await db
+    .insert(liveChatMessages)
+    .values({
+      id: crypto.randomUUID(),
+      sessionId,
+      platform: platform as never,
+      externalId: comment.externalId,
+      authorId: comment.authorId,
+      authorName: comment.authorName,
+      message: comment.message,
+      createdAt: comment.createdAt,
+      receivedAt: new Date()
+    })
+    .onConflictDoNothing()
+    .returning()
+  const row = inserted[0]
+  return row ? toNormalized(row) : null
+}
+
+async function storeComments(sessionId: string, platform: string, comments: NormalizedComment[], state: RelayState): Promise<void> {
+  for (const comment of comments) {
+    const normalized = await insertComment(sessionId, platform, normalizeComment(comment))
+    if (normalized) await fanOutComment(state, normalized)
+  }
+}
+
+function newestCreatedAt(comments: NormalizedComment[]): Date | null {
+  const dates = comments.map(comment => comment.createdAt).filter((date): date is Date => date instanceof Date)
+  if (dates.length === 0) return null
+  return new Date(Math.max(...dates.map(date => date.getTime())))
+}
+
+async function pollFacebookDestination(sessionId: string, destination: ActiveDestination, state: RelayState): Promise<void> {
+  const token = await getAccessToken(destination.socialAccountId)
+  if (!token) return
+  const cursor = await getPollCursor(sessionId, 'facebook')
+  const comments = await fetchFacebookLiveComments({ accessToken: token, liveVideoId: destination.liveVideoId, since: cursor, limit: 100 })
+  if (comments.length === 0) return
+  await storeComments(sessionId, 'facebook', comments, state)
+  const newest = newestCreatedAt(comments)
+  if (newest) await savePollCursor(sessionId, 'facebook', newest.toISOString())
+}
+
+async function pollYouTubeDestination(sessionId: string, destination: ActiveDestination, state: RelayState): Promise<void> {
+  const token = await getAccessToken(destination.socialAccountId)
+  if (!token) return
+  const cursor = await getPollCursor(sessionId, 'youtube')
+  const result = await fetchYouTubeLiveComments({ accessToken: token, liveVideoId: destination.liveVideoId, pageToken: cursor, limit: 100 })
+  if (result.comments.length > 0) await storeComments(sessionId, 'youtube', result.comments, state)
+  if (result.nextPageToken) await savePollCursor(sessionId, 'youtube', result.nextPageToken)
+}
+
+async function dispatchPoll(sessionId: string, destination: ActiveDestination, state: RelayState): Promise<void> {
+  if (destination.platform === 'tiktok') return
+  if (destination.platform === 'youtube') return pollYouTubeDestination(sessionId, destination, state)
+  await pollFacebookDestination(sessionId, destination, state)
+}
+
+async function pollDestination(sessionId: string, destination: ActiveDestination): Promise<void> {
+  const state = stateFor(sessionId)
+  const key = pollKey(destination)
+  if (state.polling.has(key)) return
+  state.polling.add(key)
+  try {
+    await dispatchPoll(sessionId, destination, state)
+  } catch (error) {
+    log.warn({ message: 'Live chat poll failed', platform: destination.platform, sessionId, error: error instanceof Error ? error.message : String(error) })
+  } finally {
+    state.polling.delete(key)
+  }
+}
+
+function startDestinationTimer(sessionId: string, destination: ActiveDestination): boolean {
+  const state = stateFor(sessionId)
+  const key = pollKey(destination)
+  if (state.timers.has(key)) return false
+  const timer = setInterval(() => {
+    void pollDestination(sessionId, destination)
+  }, POLL_INTERVAL_MS)
+  timer.unref?.()
+  state.timers.set(key, timer)
+  return true
 }
 
 export const liveChatRelay = {
   async start(sessionId: string): Promise<void> {
-    const db = useDrizzle()
-    const destinations = await db
-      .select()
-      .from(liveDestinations)
-      .where(and(
-        eq(liveDestinations.sessionId, sessionId),
-        eq(liveDestinations.platform, 'facebook'),
-        isNotNull(liveDestinations.liveVideoId)
-      ))
-    if (destinations.length === 0) return
-
-    const state = stateFor(sessionId)
-    if (!state.timers.has('facebook')) {
-      const timer = setInterval(() => {
-        void pollFacebook(sessionId)
-      }, POLL_INTERVAL_MS)
-      timer.unref?.()
-      state.timers.set('facebook', timer)
+    const destinations = await getActiveDestinations(sessionId)
+    for (const destination of destinations) {
+      if (!isSupportedRelayPlatform(destination.platform) || destination.platform === 'tiktok') continue
+      const started = startDestinationTimer(sessionId, destination)
+      if (started) await pollDestination(sessionId, destination)
     }
-    await pollFacebook(sessionId)
+  },
+
+  /** Re-read destinations and reconcile timers without dropping SSE subscribers. */
+  async refresh(sessionId: string): Promise<void> {
+    const state = relays.get(sessionId)
+    if (state) {
+      for (const timer of state.timers.values()) clearInterval(timer)
+      state.timers.clear()
+    }
+    await this.start(sessionId)
   },
 
   async stop(sessionId: string): Promise<void> {
@@ -199,11 +278,12 @@ export const liveChatRelay = {
     }
   },
 
-  async history(sessionId: string, options: { limit?: number, platform?: string } = {}): Promise<NormalizedChatMessage[]> {
+  async history(sessionId: string, options: { limit?: number; platform?: string } = {}): Promise<NormalizedChatMessage[]> {
     const db = useDrizzle()
     const limit = Math.min(Math.max(options.limit ?? 50, 1), 200)
-    const where = options.platform
-      ? and(eq(liveChatMessages.sessionId, sessionId), eq(liveChatMessages.platform, options.platform as never))
+    const platform = normalizeLivePlatformFilter(options.platform)
+    const where = platform
+      ? and(eq(liveChatMessages.sessionId, sessionId), eq(liveChatMessages.platform, platform as never))
       : eq(liveChatMessages.sessionId, sessionId)
     const rows = await db
       .select()

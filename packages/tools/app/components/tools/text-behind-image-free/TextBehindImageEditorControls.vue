@@ -1,16 +1,5 @@
 <i18n src="#site/app/pages/tools/text-behind-image-free/index.json"></i18n>
 <script lang="ts" setup>
-/**
- *
- * Component Description:Sidebar menu for Fabric Editor with draggable functionality
- *
- * @author Ismael Garcia <leamsigc@leamsigc.com>
- * @version 0.0.1
- *>
- * @todo [ ] Test the component
- * @todo [ ] Integration test.
- * @todo [✔] Update the typescript.
- */
 import type { CSSProperties } from 'vue';
 import { useDraggable } from '@vueuse/core';
 import { useImageFilterStyles, useTextStyles } from '../../../composables/tools/text-behind-image-free/useTextStyles';
@@ -39,6 +28,7 @@ interface Props {
   backgroundStyle: Record<string, string>;
   optimizedOverlayImage: HTMLImageElement | null;
   selectedFont: string | null;
+  isExporting?: boolean;
 }
 
 const props = defineProps<Props>();
@@ -71,6 +61,29 @@ const updateAspectRatio = (key: keyof AspectRatios) =>
   emit('update:aspectRatio', key);
 const updateCustomSize = (size: { width: number; height: number }) =>
   emit('update:customSize', size);
+
+const updateCustomWidth = (value: string | number) =>
+  updateCustomSize({ ...props.customSize, width: Number(value) });
+
+const updateCustomHeight = (value: string | number) =>
+  updateCustomSize({ ...props.customSize, height: Number(value) });
+
+const applySquarePreset = () => {
+  updateCustomSize({ width: 1080, height: 1080 });
+};
+
+const applyWidePreset = () => {
+  updateCustomSize({ width: 1920, height: 1080 });
+};
+
+const applyImageSizePreset = () => {
+  if (props.optimizedBaseImage) {
+    updateCustomSize({
+      width: props.optimizedBaseImage.naturalWidth,
+      height: props.optimizedBaseImage.naturalHeight,
+    });
+  }
+};
 const updateTextControls = (controls: TextLayer) =>
   emit('update:textControls', controls);
 const updateSelectedFontCategory = (category: 'system' | 'google') =>
@@ -108,8 +121,7 @@ const textControlsModel = computed({
 const newStyleNameModel = computed({
   get: () => props.newStyleName,
   set: (value: string) => {
-    // Explicitly type value as string
-    emit('update:newStyleName', value); // Emit update event to parent
+    emit('update:newStyleName', value);
   },
 });
 
@@ -139,8 +151,34 @@ const { style } = useDraggable(el, {
 const { presets } = useImageFilterStyles();
 const { baseImageStyles, overlayImageStyles } = useTextStyles();
 
-// Active image type for controls
 const activeImageType = ref<'base' | 'overlay'>('base');
+
+const setActiveImageType = (type: 'base' | 'overlay') => {
+  activeImageType.value = type;
+};
+
+const toggleFontWeight = () => {
+  const layer = textControlsModel.value;
+  if (!layer) return;
+  layer.fontWeight = layer.fontWeight === 'bold' ? 'normal' : 'bold';
+};
+
+const toggleFontStyle = () => {
+  const layer = textControlsModel.value;
+  if (!layer) return;
+  layer.fontStyle = layer.fontStyle === 'italic' ? 'normal' : 'italic';
+};
+
+const onStyleNameInput = (value: string | number) => {
+  newStyleNameModel.value = String(value);
+};
+
+const applyPredefinedBackground = (bg: BackgroundControls['predefinedBackgrounds'][number]) => {
+  const controls = backgroundControlsModel.value;
+  controls.type = bg.type;
+  controls.gradient = bg.gradient;
+  controls.image = bg.image || null;
+};
 </script>
 
 <template>
@@ -148,15 +186,15 @@ const activeImageType = ref<'base' | 'overlay'>('base');
     <div class="flex bg-black p-2 rounded-full gap-3 relative">
       <UPopover
         class="w-12 h-12 flex justify-center items-center rounded-full z-10 fill-white transition-color duration-500 ease-in-out">
-        <UButton icon="lucide:layers" color="neutral" variant="subtle" />
+        <UButton icon="lucide:layers" color="neutral" variant="subtle" data-testid="tbi-toolbar-layers" />
         <template #content>
           <section class="p-4 grid">
             <header ref="handler" class="text-center">
               <h2>{{ t('editor_title') }}</h2>
-              <p>Drag to move the text or the Settings</p>
+              <p>{{ t('drag_hint_layers') }}</p>
             </header>
             <div class="flex justify-between items-center mt-10 mb-5">
-              <label class="text-sm font-medium">Text Layers</label>
+              <label class="text-sm font-medium">{{ t('text_layers') }}</label>
               <UButton size="sm" variant="outline" @click="addTextLayer()">{{ t('add_layer') }}</UButton>
             </div>
             <div class="grid gap-2">
@@ -164,7 +202,7 @@ const activeImageType = ref<'base' | 'overlay'>('base');
                 class="flex items-center justify-between p-2 border rounded-md"
                 :class="{ 'border-primary': activeTextLayerId === layer.id }">
                 <div class="flex-1 cursor-pointer" @click="updateActiveTextLayerId(layer.id)">
-                  <span class="text-sm truncate">{{ layer.text || 'Empty Layer' }}</span>
+                  <span class="text-sm truncate">{{ layer.text || t('empty_layer') }}</span>
                 </div>
                 <UButton variant="ghost" size="sm" @click="deleteTextLayer(layer.id)">
                   <Icon name="lucide:trash-2" class="h-4 w-4 text-red-500" />
@@ -173,9 +211,9 @@ const activeImageType = ref<'base' | 'overlay'>('base');
             </div>
             <section class="my-4">
               <div class="grid items-center gap-4">
-                <label class="block text-sm font-medium text-gray-700">Text content
+                <label class="block text-sm font-medium text-gray-700">{{ t('text_content') }}
                 </label>
-                <UTextarea v-if="textControlsModel" v-model="textControlsModel.text" :rows="3" />
+                <UTextarea v-if="textControlsModel" v-model="textControlsModel.text" :rows="3" data-testid="tbi-text-input" />
               </div>
             </section>
           </section>
@@ -189,7 +227,7 @@ const activeImageType = ref<'base' | 'overlay'>('base');
           <section class="p-4 grid">
             <header class="text-center">
               <h2>{{ t('social_presets') }}</h2>
-              <p>Social media aspect ratios and predefined positions</p>
+              <p>{{ t('social_presets_hint') }}</p>
             </header>
             <section class="grid grid-cols-2 gap-2 my-4">
               <UButton v-for="(ratio, key) in aspectRatios" :key="key" variant="outline" color="neutral"
@@ -206,40 +244,32 @@ const activeImageType = ref<'base' | 'overlay'>('base');
               <div v-if="aspectRatio === 'custom'" class="space-y-4">
                 <div class="flex gap-4">
                   <div class="flex-1">
-                    <label class="text-sm font-medium">Width (px)</label>
-                    <UInput v-model="customSize.width" type="number" min="1" :step="10"
-                      @update:model-value="(val: string | number) => updateCustomSize({ ...customSize, width: Number(val) })" />
+                    <label class="text-sm font-medium">{{ t('width_px') }}</label>
+                    <UInput :model-value="customSize.width" type="number" min="1" :step="10"
+                      @update:model-value="updateCustomWidth" />
                   </div>
                   <div class="flex-1">
-                    <label class="text-sm font-medium">Height (px)</label>
-                    <UInput v-model="customSize.height" type="number" min="1" :step="10"
-                      @update:model-value="(val: string | number) => updateCustomSize({ ...customSize, height: Number(val) })" />
+                    <label class="text-sm font-medium">{{ t('height_px') }}</label>
+                    <UInput :model-value="customSize.height" type="number" min="1" :step="10"
+                      @update:model-value="updateCustomHeight" />
                   </div>
                 </div>
                 <div class="flex gap-2">
-                  <UButton variant="outline" @click="() => {
-                    updateCustomSize({ width: 1080, height: 1080 });
-                  }">
+                  <UButton variant="outline" @click="applySquarePreset">
                     1:1
                   </UButton>
-                  <UButton variant="outline" @click="() => {
-                    updateCustomSize({ width: 1920, height: 1080 });
-                  }">
+                  <UButton variant="outline" @click="applyWidePreset">
                     16:9
                   </UButton>
-                  <UButton variant="outline" @click="() => {
-                    if (optimizedBaseImage) {
-                      updateCustomSize({ width: optimizedBaseImage.naturalWidth, height: optimizedBaseImage.naturalHeight });
-                    }
-                  }">
-                    Image Size
+                  <UButton variant="outline" @click="applyImageSizePreset">
+                    {{ t('image_size') }}
                   </UButton>
                 </div>
               </div>
             </section>
             <section class="my-4">
-              <header>Current aspect ratio:</header>
-              <div variant="ghost" title="Change aspect ratio"
+              <header>{{ t('current_aspect_ratio') }}</header>
+              <div variant="ghost" :title="t('change_aspect_ratio')"
                 class="text-gray-400 p-2 rounded-full  flex items-center space-x-1 text-sm">
                 <Icon name="material-symbols-light:image-aspect-ratio-outline" class="h-4 w-4" />
                 <span>
@@ -247,7 +277,7 @@ const activeImageType = ref<'base' | 'overlay'>('base');
                 </span>
               </div>
               <header class="">
-                Current: {{ actualDimensions.width }}x{{ actualDimensions.height }}px
+                {{ t('current_size', { width: actualDimensions.width, height: actualDimensions.height }) }}
               </header>
             </section>
           </section>
@@ -261,48 +291,46 @@ const activeImageType = ref<'base' | 'overlay'>('base');
           <section class="p-4 grid max-h-96 overflow-auto max-w-sm">
             <header class="text-center">
               <h2>{{ t('text_presets') }}</h2>
-              <p>Edit the text related settings</p>
+              <p>{{ t('edit_text_hint') }}</p>
             </header>
             <section class="grid gap-2 grid-cols-1">
               <div class="grid items-center gap-4">
-                <label class="text-sm font-medium">Font Family</label>
+                <label class="text-sm font-medium">{{ t('font_family') }}</label>
                 <div class="space-y-4">
-                  <!-- Font Category Selection -->
                   <div class="flex gap-2">
                     <UButton variant="outline"
                       :class="{ 'bg-primary text-primary-foreground': selectedFontCategoryModel === 'system' }"
-                      @click="selectedFontCategoryModel = 'system'">
-                      System
+                      @click="updateSelectedFontCategory('system')">
+                      {{ t('font_category_system') }}
                     </UButton>
                     <UButton variant="outline"
                       :class="{ 'bg-primary text-primary-foreground': selectedFontCategoryModel === 'google' }"
-                      @click="selectedFontCategoryModel = 'google'">
-                      Google
+                      @click="updateSelectedFontCategory('google')">
+                      {{ t('font_category_google') }}
                     </UButton>
                   </div>
 
-                  <!-- Font Selection -->
                   <USelectMenu v-if="textControlsModel?.fontFamily" v-model="textControlsModel.fontFamily"
                     value-key="value" :items="selectedFontCategoryModel === 'system' ? [
-                      { type: 'label', label: 'Sans-serif', style: { fontFamily: 'serif' } },
+                      { type: 'label', label: t('font_group_sans_serif'), style: { fontFamily: 'serif' } },
                       ...fontFamilies.system.filter(f => f.family.includes('sans-serif')).map(font => ({
                         label: font.name,
                         value: font.family,
                         style: { fontFamily: font.family },
                       })),
-                      { type: 'label', label: 'Serif' },
+                      { type: 'label', label: t('font_group_serif') },
                       ...fontFamilies.system.filter(f => f.family.includes('serif') && !f.family.includes('sans-serif')).map(font => ({
                         label: font.name,
                         value: font.family,
                         style: { fontFamily: font.family },
                       })),
-                      { type: 'label', label: 'Monospace' },
+                      { type: 'label', label: t('font_group_monospace') },
                       ...fontFamilies.system.filter(f => f.family.includes('monospace')).map(font => ({
                         label: font.name,
                         value: font.family,
                         style: { fontFamily: font.family },
                       })),
-                      { type: 'label', label: 'Decorative' },
+                      { type: 'label', label: t('font_group_decorative') },
                       ...fontFamilies.system.filter(f => f.family.includes('cursive') || f.family.includes('fantasy')).map(font => ({
                         label: font.name,
                         value: font.family,
@@ -315,61 +343,60 @@ const activeImageType = ref<'base' | 'overlay'>('base');
                       style: { fontFamily: font.family },
                     }))" class="min-w-80 w-full" />
 
-                  <!-- Font Preview -->
                   <div class="p-4 border rounded-lg text-center"
                     :style="{ fontFamily: textControlsModel?.fontFamily, }">
-                    The quick brown fox jumps over the lazy dog
+                    {{ t('font_preview_sample') }}
                   </div>
                 </div>
               </div>
               <div v-if="textControlsModel && textControlsModel.fontSize" class="grid  items-center gap-4">
-                <label class="text-sm font-medium">Font Size</label>
+                <label class="text-sm font-medium">{{ t('font_size') }}</label>
                 <div class="flex items-center gap-2">
                   <USlider v-model="textControlsModel.fontSize" :min="40" :max="550" :step="5" class="flex-1" />
                   <span class="w-12 text-sm">{{ textControlsModel!.fontSize }}px</span>
                 </div>
               </div>
               <div v-if="textControlsModel" class="grid  items-center gap-4">
-                <label class="text-sm font-medium">Text Style</label>
+                <label class="text-sm font-medium">{{ t('text_style') }}</label>
                 <div class="flex gap-2">
                   <UButton size="sm" :variant="textControlsModel!.fontWeight === 'bold' ? 'solid' : 'outline'"
-                    @click="textControlsModel!.fontWeight = textControlsModel!.fontWeight === 'bold' ? 'normal' : 'bold'">
+                    @click="toggleFontWeight">
                     <Icon name="material-symbols:format-bold" />
                   </UButton>
                   <UButton size="sm" :variant="textControlsModel!.fontStyle === 'italic' ? 'solid' : 'outline'"
-                    @click="textControlsModel!.fontStyle = textControlsModel!.fontStyle === 'italic' ? 'normal' : 'italic'">
+                    @click="toggleFontStyle">
                     <Icon name="material-symbols:format-italic" />
                   </UButton>
                 </div>
               </div>
               <div class="grid  items-center gap-4">
-                <label class="text-sm font-medium">Text Color</label>
+                <label class="text-sm font-medium">{{ t('text_color') }}</label>
                 <UColorPicker v-model="textControlsModel!.color" />
               </div>
               <div v-if="textControlsModel && textControlsModel.shadow" class="grid  items-center gap-4">
                 <div class="flex items-center justify-between">
-                  <label class="text-sm font-medium">Text Shadow</label>
+                  <label class="text-sm font-medium">{{ t('text_shadow') }}</label>
                   <USwitch v-model="textControlsModel!.shadow.enabled" />
                 </div>
 
                 <div v-if="textControlsModel!.shadow.enabled" class="space-y-4">
                   <div class="space-y-2">
-                    <label class="text-sm font-medium">Shadow Color</label>
+                    <label class="text-sm font-medium">{{ t('shadow_color') }}</label>
                     <UColorPicker v-model="textControlsModel!.shadow.color" />
                   </div>
 
                   <div class="space-y-2">
-                    <label class="text-sm font-medium">Blur</label>
+                    <label class="text-sm font-medium">{{ t('blur') }}</label>
                     <USlider v-model="textControlsModel!.shadow.blur" :min="0" :max="20" :step="1" />
                   </div>
 
                   <div class="space-y-2">
-                    <label class="text-sm font-medium">Offset X</label>
+                    <label class="text-sm font-medium">{{ t('offset_x') }}</label>
                     <USlider v-model="textControlsModel!.shadow.offsetX" :min="-10" :max="10" :step="1" />
                   </div>
 
                   <div class="space-y-2">
-                    <label class="text-sm font-medium">Offset Y</label>
+                    <label class="text-sm font-medium">{{ t('offset_y') }}</label>
                     <USlider v-model="textControlsModel!.shadow.offsetY" :min="-10" :max="10" :step="1" />
                   </div>
                 </div>
@@ -386,11 +413,10 @@ const activeImageType = ref<'base' | 'overlay'>('base');
           <section class="p-4 grid max-h-96 overflow-auto max-w-sm">
             <header class="text-center">
               <h2>{{ t('text_templates') }}</h2>
-              <p>Use text preset templates</p>
+              <p>{{ t('use_text_preset_templates') }}</p>
             </header>
             <section>
               <div class="grid grid-cols-1 gap-2">
-                <!-- Categories -->
                 <div v-for="(styles, category) in stylesByCategory" :key="category" class="space-y-2">
                   <label class="capitalize text-xs text-muted-foreground">{{ category }}
                   </label>
@@ -415,7 +441,7 @@ const activeImageType = ref<'base' | 'overlay'>('base');
                           WebkitBackgroundClip: style.style.backgroundClip === 'text' ? 'text' : 'border-box',
                           WebkitTextFillColor: style.style.backgroundClip === 'text' ? 'transparent' : 'inherit'
                         } as CSSProperties">
-                          {{ textControlsModel?.text || 'Preview Text' }}
+                          {{ textControlsModel?.text || t('preview_text') }}
                         </div>
                       </div>
                       <div
@@ -426,12 +452,12 @@ const activeImageType = ref<'base' | 'overlay'>('base');
               </div>
             </section>
             <section class="grid gap-2 mt-4">
-              <label class="text-xs text-muted-foreground">Save current style:</label>
+              <label class="text-xs text-muted-foreground">{{ t('save_current_style') }}</label>
               <UInput :model-value="newStyleNameModel" :placeholder="t('style_name_placeholder')" class="flex-1"
-                @update:model-value="(val: string | number) => newStyleNameModel = String(val)" />
+                @update:model-value="onStyleNameInput" />
               <UButton variant="outline"
-                @click="saveCurrentAsCustomStyle(String(newStyleNameModel) || `Custom ${String(customStyles.length + 1)}`)">
-                Save Style
+                @click="saveCurrentAsCustomStyle(String(newStyleNameModel) || t('custom_style_name', { count: customStyles.length + 1 }))">
+                {{ t('save_style') }}
               </UButton>
             </section>
           </section>
@@ -445,32 +471,32 @@ const activeImageType = ref<'base' | 'overlay'>('base');
           <section class="p-4 grid max-h-96 overflow-auto max-w-sm">
             <header class="text-center">
               <h2>{{ t('text_position') }}</h2>
-              <p>Drag to move the text</p>
+              <p>{{ t('drag_hint_text') }}</p>
             </header>
             <section v-if="textControlsModel" class="space-y-4">
               <div>
-                <label class="text-sm font-medium">Scale</label>
+                <label class="text-sm font-medium">{{ t('scale') }}</label>
                 <div class="flex items-center gap-2">
                   <USlider v-model="textControlsModel.scale" :min="0" :max="10" :step="0.1" class="flex-1" />
                   <span class="w-12 text-sm">{{ textControlsModel!.scale }}</span>
                 </div>
               </div>
               <div>
-                <label class="text-sm font-medium">Position X (%)</label>
+                <label class="text-sm font-medium">{{ t('position_x') }}</label>
                 <div class="flex items-center gap-2">
                   <USlider v-model="textControlsModel!.positionX" :min="0" :max="100" :step="1" class="flex-1" />
                   <span class="w-12 text-sm">{{ textControlsModel!.positionX }}%</span>
                 </div>
               </div>
               <div>
-                <label class="text-sm font-medium">Position Y (%)</label>
+                <label class="text-sm font-medium">{{ t('position_y') }}</label>
                 <div class="flex items-center gap-2">
                   <USlider v-model="textControlsModel!.positionY" :min="0" :max="100" :step="1" class="flex-1" />
                   <span class="w-12 text-sm">{{ textControlsModel!.positionY }}%</span>
                 </div>
               </div>
               <div>
-                <label class="text-sm font-medium">Z-Index</label>
+                <label class="text-sm font-medium">{{ t('z_index') }}</label>
                 <div class="flex items-center gap-2">
                   <USlider v-model="textControlsModel.zIndex" :min="0" :max="100" :step="1" class="flex-1" />
                   <span class="w-12 text-sm">{{ textControlsModel.zIndex }}</span>
@@ -495,13 +521,12 @@ const activeImageType = ref<'base' | 'overlay'>('base');
           <section class="p-4 grid max-h-96 overflow-auto max-w-sm">
             <header class="text-center">
               <h2>{{ t('background') }}</h2>
-              <p>Update the main background</p>
+              <p>{{ t('update_background_hint') }}</p>
             </header>
 
-            <!-- Opacity Control -->
             <div class="grid gap-2 my-4">
               <div class="flex items-center justify-between">
-                <label class="text-sm font-medium">Opacity</label>
+                <label class="text-sm font-medium">{{ t('opacity') }}</label>
                 <span class="text-sm">
                   {{ Math.round((backgroundControlsModel.opacity || 1) * 100) }}%
                 </span>
@@ -509,22 +534,21 @@ const activeImageType = ref<'base' | 'overlay'>('base');
               <USlider v-model="backgroundControlsModel.opacity" :min="0" :max="1" :step="0.01" class="flex-1" />
             </div>
             <section class="grid my-4 gap-2">
-              <label class="text-sm font-medium">Background Type</label>
+              <label class="text-sm font-medium">{{ t('background_type') }}</label>
               <USelectMenu v-model="backgroundControlsModel.type" value-key="value" :items="[
-                { label: 'None', value: 'none' },
-                { label: 'Gradient', value: 'gradient' },
-                { label: 'Image', value: 'image' },
-                { label: 'Gradient + Image', value: 'gradient-image' }
+                { label: t('bg_type_none'), value: 'none' },
+                { label: t('bg_type_gradient'), value: 'gradient' },
+                { label: t('bg_type_image'), value: 'image' },
+                { label: t('bg_type_gradient_image'), value: 'gradient-image' }
               ]" />
             </section>
-            <!-- Gradient Controls -->
             <div v-if="backgroundControlsModel.type.includes('gradient')" class="space-y-4 grid">
               <div>
-                <label class="text-sm font-medium">Gradient Direction</label>
-                <UInput v-model="backgroundControlsModel.gradient.direction" placeholder="45deg" />
+                <label class="text-sm font-medium">{{ t('gradient_direction') }}</label>
+                <UInput v-model="backgroundControlsModel.gradient.direction" :placeholder="t('gradient_direction_placeholder')" />
               </div>
               <div>
-                <label class="text-sm font-medium">Gradient Colors</label>
+                <label class="text-sm font-medium">{{ t('gradient_colors') }}</label>
                 <div class="grid gap-2">
                   <UColorPicker v-for="(color, index) in backgroundControlsModel.gradient.colors" :key="index"
                     v-model="backgroundControlsModel.gradient.colors[index]" class="" />
@@ -532,18 +556,16 @@ const activeImageType = ref<'base' | 'overlay'>('base');
               </div>
             </div>
 
-            <!-- Image Upload -->
             <div v-if="backgroundControlsModel.type.includes('image')" class="space-y-4">
               <div>
-                <label class="text-sm font-medium">Upload Image</label>
+                <label class="text-sm font-medium">{{ t('upload_image') }}</label>
                 <UFileUpload type="file" accept="image/*" class="w-full"
                   @update:model-value="onBackgroundImageUpload" />
               </div>
             </div>
 
-            <!-- Predefined Backgrounds -->
             <div class="space-y-2">
-              <label class="text-sm font-medium">Predefined Backgrounds</label>
+              <label class="text-sm font-medium">{{ t('predefined_backgrounds') }}</label>
               <div class="grid grid-cols-3 gap-2">
                 <UButton v-for="bg in backgroundControlsModel.predefinedBackgrounds" :key="bg.name"
                   class="h-20 rounded-lg overflow-hidden hover:ring-2 ring-primary" :style="{
@@ -557,11 +579,7 @@ const activeImageType = ref<'base' | 'overlay'>('base');
                         ? `linear-gradient(${bg.gradient.direction}, ${bg.gradient.colors.join(', ')})`
                         : '',
                     }
-                  }" @click="() => {
-                    backgroundControlsModel.type = bg.type;
-                    backgroundControlsModel.gradient = bg.gradient;
-                    backgroundControlsModel.image = bg.image || null;
-                  }">
+                  }" @click="applyPredefinedBackground(bg)">
                   <span class="sr-only">{{ bg.name }}
                     {{ bg }}
                   </span>
@@ -579,156 +597,142 @@ const activeImageType = ref<'base' | 'overlay'>('base');
           <section class="p-4 grid max-h-96 overflow-auto max-w-sm">
             <header class="text-center">
               <h2>{{ t('image_styles') }}</h2>
-              <p>Base and overlay image controls</p>
+              <p>{{ t('image_styles_hint') }}</p>
             </header>
 
-            <!-- Image Type Selection -->
             <div class="flex gap-2 my-4">
               <UButton variant="outline" class="flex-1"
                 :class="{ 'bg-primary text-primary-foreground': activeImageType === 'base' }"
-                @click="activeImageType = 'base'">
-                Base Image
+                @click="setActiveImageType('base')">
+                {{ t('base_image') }}
               </UButton>
               <UButton variant="outline" class="flex-1"
                 :class="{ 'bg-primary text-primary-foreground': activeImageType === 'overlay' }"
-                @click="activeImageType = 'overlay'">
-                Overlay Image
+                @click="setActiveImageType('overlay')">
+                {{ t('overlay_image') }}
               </UButton>
             </div>
 
-            <!-- Base Image Controls -->
             <div v-if="activeImageType === 'base'" class="space-y-4">
               <h3 class="text-sm font-medium">{{ t('base_image_styles') }}</h3>
 
-              <!-- Opacity -->
               <div class="space-y-2">
                 <div class="flex items-center justify-between">
-                  <label class="text-sm font-medium">Opacity</label>
+                  <label class="text-sm font-medium">{{ t('opacity') }}</label>
                   <span class="text-sm">{{ Math.round(baseImageStyles.opacity * 100) }}%</span>
                 </div>
                 <USlider v-model="baseImageStyles.opacity" :min="0" :max="1" :step="0.01" />
               </div>
 
-              <!-- Shadow -->
               <div class="space-y-2">
                 <div class="flex items-center justify-between">
-                  <label class="text-sm font-medium">Shadow</label>
+                  <label class="text-sm font-medium">{{ t('shadow') }}</label>
                   <USwitch v-model="baseImageStyles.shadow.enabled" />
                 </div>
                 <div v-if="baseImageStyles.shadow.enabled" class="space-y-3 grid gap-4">
                   <div>
-                    <label class="text-sm">Color</label>
+                    <label class="text-sm">{{ t('color') }}</label>
                     <UColorPicker v-model="baseImageStyles.shadow.color" class="mt-1" />
                   </div>
                   <div>
-                    <label class="text-sm">Blur</label>
+                    <label class="text-sm">{{ t('blur') }}</label>
                     <USlider v-model="baseImageStyles.shadow.blur" :min="0" :max="20" :step="1" />
                   </div>
                   <div>
-                    <label class="text-sm">Offset X</label>
+                    <label class="text-sm">{{ t('offset_x') }}</label>
                     <USlider v-model="baseImageStyles.shadow.offsetX" :min="-10" :max="10" :step="1" />
                   </div>
                   <div>
-                    <label class="text-sm">Offset Y</label>
+                    <label class="text-sm">{{ t('offset_y') }}</label>
                     <USlider v-model="baseImageStyles.shadow.offsetY" :min="-10" :max="10" :step="1" />
                   </div>
                 </div>
               </div>
 
-              <!-- Position -->
               <div class="space-y-2 grid gap-4">
-                <label class="text-sm font-medium">Object Position</label>
+                <label class="text-sm font-medium">{{ t('object_position') }}</label>
                 <USelectMenu v-model="baseImageStyles.position.objectPosition" :items="[
-                  { label: 'Center', value: 'center' },
-                  { label: 'Top', value: 'top' },
-                  { label: 'Bottom', value: 'bottom' },
-                  { label: 'Left', value: 'left' },
-                  { label: 'Right', value: 'right' },
-                  { label: 'Top Left', value: 'top left' },
-                  { label: 'Top Right', value: 'top right' },
-                  { label: 'Bottom Left', value: 'bottom left' },
-                  { label: 'Bottom Right', value: 'bottom right' }
+                  { label: t('pos_center'), value: 'center' },
+                  { label: t('pos_top'), value: 'top' },
+                  { label: t('pos_bottom'), value: 'bottom' },
+                  { label: t('pos_left'), value: 'left' },
+                  { label: t('pos_right'), value: 'right' },
+                  { label: t('pos_top_left'), value: 'top left' },
+                  { label: t('pos_top_right'), value: 'top right' },
+                  { label: t('pos_bottom_left'), value: 'bottom left' },
+                  { label: t('pos_bottom_right'), value: 'bottom right' }
                 ]" value-key="value" />
               </div>
 
-              <!-- Transform -->
               <div class="space-y-2 grid gap-4">
-                <label class="text-sm font-medium">Transform</label>
-                <UInput v-model="baseImageStyles.position.transform" placeholder="e.g., scale(1.1) rotate(5deg)" />
+                <label class="text-sm font-medium">{{ t('transform') }}</label>
+                <UInput v-model="baseImageStyles.position.transform" :placeholder="t('transform_placeholder')" />
               </div>
 
-              <!-- Custom Filter -->
               <div class="space-y-2 grid gap-4">
-                <label class="text-sm font-medium">Custom Filter</label>
-                <UInput v-model="baseImageStyles.customFilter" placeholder="e.g., brightness(1.2) contrast(1.1)" />
+                <label class="text-sm font-medium">{{ t('custom_filter') }}</label>
+                <UInput v-model="baseImageStyles.customFilter" :placeholder="t('custom_filter_placeholder')" />
               </div>
             </div>
 
-            <!-- Overlay Image Controls -->
             <div v-if="activeImageType === 'overlay'" class="space-y-4">
               <h3 class="text-sm font-medium">{{ t('overlay_image_styles') }}</h3>
 
-              <!-- Opacity -->
               <div class="space-y-2">
                 <div class="flex items-center justify-between">
-                  <label class="text-sm font-medium">Opacity</label>
+                  <label class="text-sm font-medium">{{ t('opacity') }}</label>
                   <span class="text-sm">{{ Math.round(overlayImageStyles.opacity * 100) }}%</span>
                 </div>
                 <USlider v-model="overlayImageStyles.opacity" :min="0" :max="1" :step="0.01" />
               </div>
 
-              <!-- Shadow -->
               <div class="space-y-2">
                 <div class="flex items-center justify-between">
-                  <label class="text-sm font-medium">Shadow</label>
+                  <label class="text-sm font-medium">{{ t('shadow') }}</label>
                   <USwitch v-model="overlayImageStyles.shadow.enabled" />
                 </div>
                 <div v-if="overlayImageStyles.shadow.enabled" class="space-y-3  grid gap-4">
-                  <label class="text-sm mb-2">Color</label>
+                  <label class="text-sm mb-2">{{ t('color') }}</label>
                   <UColorPicker v-model="overlayImageStyles.shadow.color" class="mt-1" />
-                  <label class="text-sm mb-2">Blur</label>
+                  <label class="text-sm mb-2">{{ t('blur') }}</label>
                   <USlider v-model="overlayImageStyles.shadow.blur" :min="0" :max="20" :step="1" />
-                  <label class="text-sm mb-2">Offset X</label>
+                  <label class="text-sm mb-2">{{ t('offset_x') }}</label>
                   <USlider v-model="overlayImageStyles.shadow.offsetX" :min="-10" :max="10" :step="1" />
-                  <label class="text-sm mb-2">Offset Y</label>
+                  <label class="text-sm mb-2">{{ t('offset_y') }}</label>
                   <USlider v-model="overlayImageStyles.shadow.offsetY" :min="-10" :max="10" :step="1" />
                 </div>
               </div>
 
-              <!-- Position -->
               <div class="space-y-2 grid gap-4">
-                <label class="text-sm font-medium">Object Position</label>
+                <label class="text-sm font-medium">{{ t('object_position') }}</label>
                 <USelectMenu v-model="overlayImageStyles.position.objectPosition" :items="[
-                  { label: 'Center', value: 'center' },
-                  { label: 'Top', value: 'top' },
-                  { label: 'Bottom', value: 'bottom' },
-                  { label: 'Left', value: 'left' },
-                  { label: 'Right', value: 'right' },
-                  { label: 'Top Left', value: 'top left' },
-                  { label: 'Top Right', value: 'top right' },
-                  { label: 'Bottom Left', value: 'bottom left' },
-                  { label: 'Bottom Right', value: 'bottom right' }
+                  { label: t('pos_center'), value: 'center' },
+                  { label: t('pos_top'), value: 'top' },
+                  { label: t('pos_bottom'), value: 'bottom' },
+                  { label: t('pos_left'), value: 'left' },
+                  { label: t('pos_right'), value: 'right' },
+                  { label: t('pos_top_left'), value: 'top left' },
+                  { label: t('pos_top_right'), value: 'top right' },
+                  { label: t('pos_bottom_left'), value: 'bottom left' },
+                  { label: t('pos_bottom_right'), value: 'bottom right' }
                 ]" value-key="value" />
               </div>
 
-              <!-- Transform -->
               <div class="space-y-2 grid gap-4">
-                <label class="text-sm font-medium">Transform</label>
-                <UInput v-model="overlayImageStyles.position.transform" placeholder="e.g., scale(1.1) rotate(5deg)" />
+                <label class="text-sm font-medium">{{ t('transform') }}</label>
+                <UInput v-model="overlayImageStyles.position.transform" :placeholder="t('transform_placeholder')" />
               </div>
 
-              <!-- Custom Filter -->
               <div class="space-y-2 grid gap-4">
-                <label class="text-sm font-medium">Custom Filter</label>
-                <UInput v-model="overlayImageStyles.customFilter" placeholder="e.g., brightness(1.2) contrast(1.1)" />
+                <label class="text-sm font-medium">{{ t('custom_filter') }}</label>
+                <UInput v-model="overlayImageStyles.customFilter" :placeholder="t('custom_filter_placeholder')" />
               </div>
 
-              <!-- Filter Presets -->
               <div class="space-y-2 grid gap-4">
-                <label class="text-sm font-medium">Filter Presets</label>
+                <label class="text-sm font-medium">{{ t('filter_presets') }}</label>
                 <div class="grid grid-cols-4 gap-2">
                   <UButton v-for="filterPreset in presets" :key="filterPreset.name" :title="filterPreset.name"
-                    variant="ghost" class="p-2 h-auto" @click="() => applyFilter(filterPreset.name)">
+                    variant="ghost" class="p-2 h-auto" @click="applyFilter(filterPreset.name)">
                     <img v-if="optimizedOverlayImage" :src="optimizedOverlayImage.src"
                       :style="{ filter: filterPreset.style }" class="w-full h-8 object-contain rounded">
                   </UButton>
@@ -741,24 +745,25 @@ const activeImageType = ref<'base' | 'overlay'>('base');
 
       <UPopover
         class="w-12 h-12 flex justify-center items-center rounded-full z-10 fill-white transition-color duration-500 ease-in-out">
-        <UButton icon="lucide:activity" color="neutral" variant="subtle" />
+        <UButton icon="lucide:activity" color="neutral" variant="subtle" data-testid="tbi-toolbar-actions" />
         <template #content>
           <section class="p-4 grid max-h-96 overflow-auto max-w-sm">
             <header class="text-center">
-              <h2>Actions</h2>
-              <p>Actions for the editing view</p>
+              <h2>{{ t('actions_title') }}</h2>
+              <p>{{ t('actions_desc') }}</p>
             </header>
             <div class="my-4 w-full">
-              <UButton icon="lucide:download" title="Download" class=" text-center w-full" @click="downloadCanvas">
+              <UButton icon="lucide:download" :title="t('download')" :loading="isExporting"
+                data-testid="tbi-download" class=" text-center w-full" @click="downloadCanvas">
                 <span>
-                  Download
+                  {{ t('download') }}
                 </span>
               </UButton>
             </div>
             <div class="flex items-center gap-2">
-              <UButton icon="lucide:refresh-cw" color="error" variant="outline" title="Reset" class="text-sm w-full"
-                @click="reset">
-                <span>Reset</span>
+              <UButton icon="lucide:refresh-cw" color="error" variant="outline" :title="t('reset')"
+                data-testid="tbi-reset" class="text-sm w-full" @click="reset">
+                <span>{{ t('reset') }}</span>
               </UButton>
             </div>
           </section>
@@ -770,7 +775,6 @@ const activeImageType = ref<'base' | 'overlay'>('base');
 </template>
 
 <style scoped>
-/* Add any specific styles for SidebarMenu here if needed */
 .font-roboto {
   font-family: Roboto, sans-serif;
 

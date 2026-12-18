@@ -59,8 +59,11 @@ last_updated: 2026-09-13
 
 ## Version Constraints
 
-- Nuxt 4 with `future.compatibilityVersion: 5` — targeting Nuxt 5 API
+- Nuxt 5.0.0-alpha.0 with Nitro 3.0.261211-rc, Vite 8.4.4, Vue 3.5.47, `@nuxt/vite-builder` 5.0.0-alpha.0 — all 17 layers use `nitroLegacy: true` + `experimental.nitroAutoImports: true`; see `packages/doc/guide/nuxt5-migration.md`
 - Drizzle ORM v0.45 via catalog
 - Vue 3.5 via catalog
 - Node.js `^22.22.3 || ^24.15.0 || >=26.0.0` (root `package.json` `engines`, `.nvmrc` = 26) — floor imposed by `@nuxtjs/seo` v6; the pi SDK needs 22.19+
-- pi packages pinned at `0.85.1`; `scrapegraph-js` at `2.2.1`
+- pi packages pinned at `0.85.1`; `@flue/runtime` stays at `2.1.1` because 2.2+ requires pi `^1.5.0`; `scrapegraph-js` at `2.2.1`
+- Held back in the 2026-12-17 refresh: `h3` (direct catalog stays 1.15.11; Nuxt 5's Nitro 3 nests h3 2.0.8, so h3 v2 multipart/redirect contracts apply in server routes), `unpdf` (major 3), root `pnpm` devDependency (packageManager stays `pnpm@12.5.1`)
+- Catalog pins `better-auth` + `@better-auth/*` at `1.7.30`, `@nuxtjs/seo` family at `6.2.1`, and `@tanstack/vue-virtual` 3.13.60 / `@tanstack/virtual-core` 3.20.0 via `overrides`
+- Peer-floor overrides from the same refresh: `hono@<4.13.17` → `4.13.27` (evlog 2.40 peer), `vite@>=8.0.0` → `8.4.4` (`@nuxt/vite-server` peer; keeps VitePress's 5.x), `devframe` → `1.2.6` (matches `@devframes/agentic@1.2.6`; the 1.5 peer target is unpublished). Remaining `pnpm peers check` warnings are pre-existing: `cssnano` 7 vs htmlnano, `mermaid` 12 vs vitepress-plugin-mermaid, `typescript` 7 vs `@typescript-eslint`, and old `oxc-parser`/`unplugin` snapshots

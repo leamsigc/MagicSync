@@ -4,25 +4,6 @@ import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage 
 import { request as httpsRequest } from 'node:https'
 import { Transform, type Readable } from 'node:stream'
 
-/**
- * SSRF guard + safe outbound fetcher.
- *
- * The old guard validated the *string it was given* and then let `fetch`
- * follow any redirect it liked — a public URL that 302s to
- * http://169.254.169.254/ walked straight past it. DNS rebinding had the same
- * effect: validate-time lookup returned a public IP, connect-time lookup
- * returned a private one.
- *
- * `safeFetch` closes both holes:
- *   1. the hostname is resolved once, validated, and the socket is pinned to
- *      that address (no second DNS lookup, no rebinding window),
- *   2. redirects are followed manually — every hop is re-validated and pinned,
- *   3. the response body is capped,
- *   4. only http(s), no credentials in the URL, no non-standard ports.
- *
- * `isSafeExternalUrl` stays for callers that only need a pre-flight check.
- */
-
 const BLOCKED_HOSTNAMES = new Set([
   'localhost',
   'localhost.localdomain',
@@ -47,6 +28,36 @@ export function isBlockedIp(ip: string): boolean {
   return true
 }
 
+/** IPv4-mapped (::ffff:0:0/96) and IPv4-translated (::/96) prefixes. */
+function hasMappedTail(h: number[]): boolean {
+  return h.slice(0, 5).every(value => value === 0) && (h[5] === 0xffff || h[5] === 0)
+}
+
+/** 64:ff9b::/96 — the NAT64 well-known prefix. */
+function hasNat64Prefix(h: number[]): boolean {
+  return h[0] === 0x64 && h[1] === 0xff9b && h.slice(2, 6).every(value => value === 0)
+}
+
+/**
+ * The IPv4 address a literal actually routes to: the literal itself for IPv4,
+ * or the embedded address inside IPv4-mapped/translated, NAT64, and 6to4 IPv6
+ * forms. Null for plain IPv6 and unparseable input. Callers that must block
+ * specific IPv4 targets (e.g. cloud metadata) without blocking the whole
+ * private range can check the routed address instead of the surface string —
+ * `::ffff:a9fe:a9fe` and `169.254.169.254` are the same destination.
+ */
+export function embeddedIpv4Of(value: string): string | null {
+  const host = normalizeIpLiteral(value)
+  const family = isIP(host)
+  if (family === 4) return host
+  if (family !== 6) return null
+  const hextets = expandIpv6(host)
+  if (!hextets) return null
+  if (hextets[0] === 0x2002) return hextetsToIpv4(hextets[1], hextets[2]) // 6to4
+  const tail = hextetsToIpv4(hextets[6], hextets[7])
+  return hasMappedTail(hextets) || hasNat64Prefix(hextets) ? tail : null
+}
+
 /** `new URL().hostname` keeps the brackets around IPv6 literals. */
 export function normalizeIpLiteral(value: string): string {
   return value.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/%.*$/, '')
@@ -68,7 +79,6 @@ function isBlockedIpv4(ip: string): boolean {
   return false
 }
 
-/** Expand an IPv6 address into 8 hextets, or null when it is malformed. */
 function expandIpv6(ip: string): number[] | null {
   const dottedTail = ip.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/)
   const normalized = dottedTail
@@ -104,7 +114,7 @@ function hextetsToIpv4(high: number, low: number): string {
 
 function isBlockedIpv6(ip: string): boolean {
   const hextets = expandIpv6(ip)
-  if (!hextets) return true // unparseable IPv6 is never allowed
+  if (!hextets) return true
   const [h0, h1, h2, h3, h4, h5, h6, h7] = hextets as [
     number, number, number, number, number, number, number, number,
   ]
@@ -137,7 +147,6 @@ export interface UrlSafety {
   reason?: string
 }
 
-/** Parse + reject schemes, credentials, odd ports and literal private hosts. */
 function checkParsedUrl(parsed: URL): string | null {
   if (!['http:', 'https:'].includes(parsed.protocol)) return 'URL must be http(s)'
   if (parsed.username || parsed.password) return 'URL must not contain credentials'
@@ -153,7 +162,6 @@ function checkHostname(hostname: string): string | null {
 }
 
 async function resolvePublicAddress(host: string): Promise<{ address: string, family: 4 | 6 } | string> {
-  // IPv6 literals arrive bracketed from `URL.hostname`; DNS names arrive plain.
   const hostname = normalizeIpLiteral(host)
   const literal = isIP(hostname)
   if (literal) {

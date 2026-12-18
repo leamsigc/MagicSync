@@ -10,10 +10,13 @@
     "./server/types/service.types": "./server/types/service.types.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1156.0",
-    "@pinia/nuxt": "^1.0.3",
+    "@aws-sdk/client-s3": "^3.1192.0",
+    "@pinia/nuxt": "^1.0.4",
+    "dayjs": "catalog:",
+    "drizzle-orm": "catalog:",
     "evlog": "catalog:",
-    "pinia": "^4.1.0"
+    "papaparse": "catalog:",
+    "pinia": "^4.1.1"
   },
   "devDependencies": {
     "nuxt": "catalog:"

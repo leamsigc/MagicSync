@@ -92,7 +92,13 @@ export default defineEventHandler(async (event) => {
       },
     }
   } catch (error: any) {
-    log.error({ content: 'Dashboard stats error', error: String(error) })
+    log.set({
+      dashboardStatsError: {
+        message: error?.message ? String(error.message) : String(error),
+        name: error?.name ? String(error.name) : undefined,
+        cause: error?.cause ? String(error.cause) : undefined,
+      },
+    })
     if (error.statusCode) throw error
     throw createError({ statusCode: 500, statusMessage: 'Failed to fetch dashboard stats' })
   }
@@ -150,9 +156,6 @@ function buildPlatformSnapshots(
 
   const cutoff = dayjs().subtract(daysNum, 'day').format('YYYY-MM-DD')
 
-  // `history` arrives newest-first (getStatsHistory orders by collectedAt DESC).
-  // Charts must read oldest → newest, and `current` must be the LATEST snapshot —
-  // iterating newest-first also left `lastSnapshot` holding the OLDEST row.
   const ordered = [...history].sort((a, b) => {
     const at = a.collectedAt ?? a.date
     const bt = b.collectedAt ?? b.date
@@ -182,9 +185,6 @@ function buildPlatformSnapshots(
     const entry = platformMap.get(key)!
     const label = dayjs(point.date).format('MMM D')
     const lastIdx = entry.labels.length - 1
-    // Several collections per day share a day-formatted label, which produced
-    // duplicate x-axis ticks. Keep one point per day (the newest snapshot wins,
-    // since `ordered` is oldest → newest).
     if (lastIdx >= 0 && entry.labels[lastIdx] === label) {
       entry.followers[lastIdx] = point.followers ?? 0
       entry.posts[lastIdx] = point.posts ?? 0

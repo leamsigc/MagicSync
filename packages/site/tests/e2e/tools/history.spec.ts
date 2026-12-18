@@ -8,66 +8,65 @@ test.describe('History Plugin (Undo/Redo)', () => {
     });
 
     test('should undo shape addition with Ctrl+Z', async ({ page }) => {
-        // Add a shape
         await page.click('[data-testid="tab-elements"]');
         await page.click('[data-testid="add-rect"]');
 
-        // Verify shape was added by checking layers
         await page.click('[data-testid="tab-layers"]');
-        await expect(page.locator('text=Rectangle').first()).toBeVisible();
+        await expect(page.locator('[data-layer-id]')).toHaveCount(1);
 
-        // Undo with keyboard shortcut
+        await page.evaluate(() => document.activeElement?.blur());
         await page.keyboard.press('Control+z');
 
-        // Verify shape was removed
-        await expect(page.locator('text=Rectangle').first()).not.toBeVisible();
+        await expect(page.locator('[data-layer-id]')).toHaveCount(0);
     });
 
     test('should redo with Ctrl+Shift+Z', async ({ page }) => {
-        // Add and undo a shape
         await page.click('[data-testid="tab-elements"]');
         await page.click('[data-testid="add-circle"]');
+        await page.evaluate(() => document.activeElement?.blur());
         await page.keyboard.press('Control+z');
 
-        // Redo
         await page.keyboard.press('Control+Shift+Z');
 
-        // Verify shape reappears
         await page.click('[data-testid="tab-layers"]');
-        await expect(page.locator('text=Circle').first()).toBeVisible();
+        await expect(page.locator('[data-layer-id]', { hasText: 'circle' })).toHaveCount(1);
     });
 
     test('should support multiple undo steps', async ({ page }) => {
         await page.click('[data-testid="tab-elements"]');
 
-        // Add three shapes
         await page.click('[data-testid="add-rect"]');
+        await page.waitForTimeout(150);
         await page.click('[data-testid="add-circle"]');
+        await page.waitForTimeout(150);
         await page.click('[data-testid="add-triangle"]');
+        await page.waitForTimeout(150);
 
-        // Undo twice
+        await page.evaluate(() => document.activeElement?.blur());
         await page.keyboard.press('Control+z');
+        await page.waitForTimeout(400);
         await page.keyboard.press('Control+z');
+        await page.waitForTimeout(400);
 
-        // Check layers - should only have rectangle
         await page.click('[data-testid="tab-layers"]');
-        await expect(page.locator('text=Rectangle').first()).toBeVisible();
-        await expect(page.locator('text=Circle').first()).not.toBeVisible();
+        await expect(page.locator('[data-layer-id]')).toHaveCount(1);
+        await expect(page.locator('[data-layer-id]').first()).toContainText('rect');
     });
 
     test('should track property changes', async ({ page }) => {
-        // Add shape
         await page.click('[data-testid="tab-elements"]');
         await page.click('[data-testid="add-rect"]');
 
-        // Change fill color
-        const fillInput = page.locator('[data-testid="input-fill"]');
-        await fillInput.fill('#ff0000');
+        const fillTrigger = page.locator('[data-testid="input-fill"]');
+        const original = await fillTrigger.getAttribute('data-color');
+        await fillTrigger.click();
+        await page.locator('button[aria-label="#ef4444"]').click();
+        await expect(fillTrigger).toHaveAttribute('data-color', /ef4444/i);
 
-        // Undo color change
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => document.activeElement?.blur());
         await page.keyboard.press('Control+z');
 
-        // Color should revert (checking this is tricky without inspecting canvas)
-        // We can at least verify undo was triggered
+        await expect(fillTrigger).toHaveAttribute('data-color', original ?? '');
     });
 });

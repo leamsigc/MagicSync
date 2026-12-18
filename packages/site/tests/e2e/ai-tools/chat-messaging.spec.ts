@@ -43,7 +43,7 @@ test.describe('Chat Messaging', () => {
       })
     })
 
-    const chatInput = page.getByPlaceholder('Tell me what you need...')
+    const chatInput = page.getByTestId('chat-input')
     await chatInput.fill('Hello AI')
     await chatInput.press('Enter')
 
@@ -63,8 +63,8 @@ test.describe('Chat Messaging', () => {
       })
     })
 
-    await page.getByPlaceholder('Tell me what you need...').fill('Hello')
-    await page.getByPlaceholder('Tell me what you need...').press('Enter')
+    await page.getByTestId('chat-input').fill('Hello')
+    await page.getByTestId('chat-input').press('Enter')
 
     await expect(page.getByText('Hi there! How can I help?')).toBeVisible({ timeout: 10000 })
   })
@@ -83,8 +83,8 @@ test.describe('Chat Messaging', () => {
       })
     })
 
-    await page.getByPlaceholder('Tell me what you need...').fill('Help me get more customers.')
-    await page.getByPlaceholder('Tell me what you need...').press('Enter')
+    await page.getByTestId('chat-input').fill('Help me get more customers.')
+    await page.getByTestId('chat-input').press('Enter')
 
     await expect(page.getByText('Execute goal')).toBeVisible({ timeout: 10000 })
   })
@@ -98,8 +98,8 @@ test.describe('Chat Messaging', () => {
       })
     })
 
-    await page.getByPlaceholder('Tell me what you need...').fill('Test message')
-    await page.getByPlaceholder('Tell me what you need...').press('Enter')
+    await page.getByTestId('chat-input').fill('Test message')
+    await page.getByTestId('chat-input').press('Enter')
 
     await expect(page.getByText('No response received. Please try again.')).toBeVisible({ timeout: 10000 })
   })
@@ -116,32 +116,31 @@ test.describe('Chat Messaging', () => {
       })
     })
 
-    await page.getByPlaceholder('Tell me what you need...').fill('Test')
-    await page.getByPlaceholder('Tell me what you need...').press('Enter')
+    await page.getByTestId('chat-input').fill('Test')
+    await page.getByTestId('chat-input').press('Enter')
     await expect(page.getByText('Response')).toBeVisible()
 
     await page.getByRole('button', { name: 'New chat' }).first().click()
 
-    await expect(page.getByText('Test')).not.toBeVisible()
-    await expect(page.getByText('Response')).not.toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Your marketing command center' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Talk to your operator' })).toBeVisible()
+    await expect(page.getByText('Response')).toHaveCount(0)
   })
 
-  test('should send the suggestion text when clicking a suggestion', async ({ page }) => {
+  test('should send the morning review prompt from the header action', async ({ page }) => {
     await page.route('**/api/v1/agent/chat', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'text/event-stream',
         body: sse([
-          { type: 'text.delta', id: 's:1', delta: 'Creating post...' },
-          { type: 'message.completed', id: 's:2', sessionId: 'x', threadId: 't-1', content: 'Creating post...' },
+          { type: 'text.delta', id: 's:1', delta: 'Morning review ready.' },
+          { type: 'message.completed', id: 's:2', sessionId: 'x', threadId: 't-1', content: 'Morning review ready.' },
         ]),
       })
     })
 
-    await page.getByRole('button', { name: 'Create next ideas' }).click()
+    await page.getByTestId('operator-morning-review').click()
 
-    await expect(page.getByText(/Create five strong content ideas/).first()).toBeVisible()
+    await expect(page.getByText('Morning review ready.')).toBeVisible({ timeout: 10000 })
   })
 
   test('should send the selected agent, tools and skills with the message', async ({ page }) => {
@@ -177,15 +176,16 @@ test.describe('Chat Messaging', () => {
 
     await page.goto('/app/chat')
     await waitForHydration(page)
-    await expect(page.getByRole('heading', { name: 'Your marketing command center' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Talk to your operator' })).toBeVisible()
     await page.getByTestId('chat-options-toggle').click()
-    await page.getByRole('switch').click()
-    await page.getByRole('button', { name: 'Show popup' }).first().click()
+    const panel = page.getByRole('dialog').first()
+    await panel.getByRole('switch').click()
+    await panel.getByRole('button', { name: /Auto \(recommended\)/ }).click()
     await page.getByRole('option', { name: 'Writer' }).click()
-    await page.getByRole('checkbox', { name: 'retrieve' }).click()
-    await page.getByRole('checkbox', { name: 'content-writer' }).click()
-    await page.getByPlaceholder('Tell me what you need...').fill('Write a tip.')
-    await page.getByPlaceholder('Tell me what you need...').press('Enter')
+    await panel.getByRole('checkbox', { name: 'retrieve' }).click()
+    await panel.getByRole('checkbox', { name: 'content-writer' }).click()
+    await page.getByTestId('chat-input').fill('Write a tip.')
+    await page.getByTestId('chat-input').press('Enter')
     await expect(page.getByText('Draft ready.')).toBeVisible({ timeout: 10000 })
 
     expect(requestBody).toMatchObject({
@@ -209,8 +209,8 @@ test.describe('Chat Messaging', () => {
       })
     })
 
-    await page.getByPlaceholder('Tell me what you need...').fill('Help me get more customers.')
-    await page.getByPlaceholder('Tell me what you need...').press('Enter')
+    await page.getByTestId('chat-input').fill('Help me get more customers.')
+    await page.getByTestId('chat-input').press('Enter')
     await expect(page.getByText('Execute goal')).toBeVisible({ timeout: 10000 })
 
     await page.getByTestId('run-card').getByRole('button').first().click()

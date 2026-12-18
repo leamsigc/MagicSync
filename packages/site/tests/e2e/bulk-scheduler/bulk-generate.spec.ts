@@ -12,11 +12,6 @@ import {
 /**
  * `/app/**` is gated server-side by `01.auth.global.ts`, so the page must be
  * visited with a real Better Auth session (browser-level mocks never reach SSR).
- *
- * Assertions mirror the real Bulk Generate UI: template editor with system
- * variables, custom variable modal (New Variable / Add First Variable),
- * content rows, and the Generate Posts button gated on template + business +
- * platform + row.
  */
 let user: TestUser
 let business: TestBusiness
@@ -28,7 +23,6 @@ test.beforeAll(async ({ request }) => {
     await createTestAccount(user.id, business.id)
 })
 
-/** Adds a custom variable named `name` through the variable modal. */
 async function addCustomVariable(page: import('@playwright/test').Page, name: string, label: string) {
     const emptyStateButton = page.getByRole('button', { name: 'Add First Variable' })
     const newVariableButton = page.getByRole('button', { name: 'New Variable' })
@@ -40,10 +34,9 @@ async function addCustomVariable(page: import('@playwright/test').Page, name: st
 
     await page.getByPlaceholder('e.g. coffee_flavor').fill(name)
     await page.getByPlaceholder('e.g. Coffee Flavor').fill(label)
-    await page.getByRole('button', { name: 'Add Custom Variable' }).click()
+    await page.getByRole('button', { name: 'Add Variable', exact: true }).click()
 }
 
-/** Selects the connected test account chip in the PlatformSelector. */
 async function selectPlatform(page: import('@playwright/test').Page) {
     await page.locator('div.cursor-pointer.w-12.h-12').first().click()
 }
@@ -82,7 +75,6 @@ test.describe('Bulk Generation Flow', () => {
         await addCustomVariable(page, 'name', 'Name')
         await expect(page.getByText('No custom variables defined')).toHaveCount(0)
 
-        // Variable rows only render a trash button while variables exist
         await page.locator('button:has([class*="trash"])').first().click()
 
         await expect(page.getByText('No custom variables defined')).toBeVisible()
@@ -92,24 +84,24 @@ test.describe('Bulk Generation Flow', () => {
         await expect(page.getByRole('button', { name: 'Generate Posts' })).toBeDisabled()
     })
 
+    test('should require a custom variable before adding a content row', async ({ page }) => {
+        await page.getByRole('button', { name: 'Add Row', exact: true }).click()
+        await expect(page.getByText('Please add at least one custom variable first.')).toBeVisible()
+        await expect(page.getByRole('button', { name: 'Add Row', exact: true }).last()).toBeDisabled()
+    })
+
     test('should enable generate button when all fields are filled', async ({ page }) => {
         await page.locator('textarea').first().fill('Test template with {{variable}}')
         await addCustomVariable(page, 'variable', 'Variable')
         await selectPlatform(page)
 
-        // Content rows require a custom variable first (row modal gate)
-        const addRow = page.getByRole('button', { name: 'Add First Row' })
-        if (await addRow.isVisible().catch(() => false)) {
-            await addRow.click()
-        } else {
-            await page.getByRole('button', { name: 'Add Row', exact: true }).first().click()
-        }
+        await page.getByRole('button', { name: 'Add Row', exact: true }).click()
         await page.getByPlaceholder('Enter value for Variable...').fill('Row value')
         // Modal is teleported to the end of <body>, after the header's Add Row button
         await page.getByRole('button', { name: 'Add Row', exact: true }).last().click()
 
         await expect(page.getByRole('button', { name: 'Generate Posts' })).toBeEnabled()
-        await expect(page.getByText(/\b1 items\b/)).toBeVisible()
+        await expect(page.getByText('Ready to post:').locator('..')).toContainText('1 items')
     })
 
     test('should show scheduling options', async ({ page }) => {
@@ -119,7 +111,7 @@ test.describe('Bulk Generation Flow', () => {
 
     test('should show ready-to-post counter', async ({ page }) => {
         await expect(page.getByText('Ready to post:')).toBeVisible()
-        await expect(page.getByText(/\b0 items\b/)).toBeVisible()
+        await expect(page.getByText('Ready to post:').locator('..')).toContainText('0 items')
     })
 
     test('should show first comment field', async ({ page }) => {

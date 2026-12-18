@@ -36,7 +36,7 @@ last_updated: 2026-09-13
 1. `pnpm install` — Install all dependencies across all packages
 2. Copy `.env.example` to `.env` and fill in required values:
    - `NUXT_TURSO_DATABASE_URL` — Turso database URL
-   - `NUXT_SESSION_PASSWORD` — Min 32 characters
+   - `NUXT_APP_SECRET` — Min 32 characters; seals sessions and OG image URLs
    - `NUXT_BETTER_AUTH_SECRET` — Auth secret
    - Social media OAuth credentials (optional, for testing specific platforms)
 3. `pnpm --filter @local-monorepo/db db:generate` — Generate Drizzle migrations
@@ -53,7 +53,7 @@ Optional, feature-specific setup:
 Required for basic operation:
 - `NUXT_APP_URL` — Application URL (e.g., http://localhost:3000)
 - `NUXT_TURSO_DATABASE_URL` — Turso database connection string
-- `NUXT_SESSION_PASSWORD` — Min 32 chars, used for session encryption
+- `NUXT_APP_SECRET` — Min 32 chars, seals nuxt-auth-utils sessions and signs OG image URLs
 
 Required for authentication:
 - `NUXT_BETTER_AUTH_SECRET` — Secret for Better Auth

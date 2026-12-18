@@ -7,6 +7,7 @@ const currentDir = dirname(fileURLToPath(import.meta.url))
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-09-07',
+  nitroLegacy: true,
   routeRules: {
     "/": { static: true },
     "/blog": { swr: true },
@@ -18,13 +19,11 @@ export default defineNuxtConfig({
   },
   devtools: { enabled: process.env.NODE_ENV !== 'production' && !process.env.CI },
   experimental: {
-    viteEnvironmentApi: true,
+    nitroAutoImports: true,
     typescriptPlugin: true
   },
-  future: {
-    compatibilityVersion: 5
-  },
   nitro: {
+    scanSuffixes: ['test', 'ban', 'unban'],
     experimental: {
       openAPI: true,
     }
@@ -42,11 +41,8 @@ export default defineNuxtConfig({
       markdown: {
         highlight: {
           theme: {
-            // Default theme (same as single string)
             default: 'github-light',
-            // Theme used if `html.dark`
             dark: 'monokai',
-            // Theme used if `html.sepia`
             sepia: 'monokai'
           }
         }
@@ -64,7 +60,6 @@ export default defineNuxtConfig({
     ],
     defaultLocale: 'en',
     strategy: 'prefix_except_default',
-    // bundle: ''
   },
   hooks: {
     'pages:extend': function (pages) {
@@ -78,10 +73,6 @@ export default defineNuxtConfig({
       pagesToRemove.forEach((page: NuxtPage) => {
         pages.splice(pages.indexOf(page), 1)
       })
-      /* Uncomment to show current Routes
-      console.log(`\nCurrent Routes:`)
-      console.log(pages)
-      console.log(`\n`) */
     }
   },
 })

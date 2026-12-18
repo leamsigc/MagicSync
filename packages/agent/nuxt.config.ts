@@ -3,9 +3,6 @@ import { dirname, isAbsolute, resolve } from 'node:path'
 import { defineNuxtConfig } from 'nuxt/config'
 
 // Nitro bundles server code with Rollup, which has no Vite-style `?raw`.
-// This plugin resolves `./file.md?raw` imports and inlines the file contents,
-// so prompts/skills stay authored as Markdown with zero runtime filesystem
-// dependency (node tests cover the same imports via tests/resolve-hook.mjs).
 function rawTextPlugin() {
   return {
     name: 'agent-raw-text',
@@ -25,15 +22,14 @@ function rawTextPlugin() {
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-09-07',
+  nitroLegacy: true,
   extends: ['@local-monorepo/db', '@local-monorepo/auth'],
   experimental: {
-    viteEnvironmentApi: true,
+    nitroAutoImports: true,
     typescriptPlugin: true
   },
-  future: {
-    compatibilityVersion: 5
-  },
   nitro: {
+    scanSuffixes: ['test', 'ban', 'unban'],
     rollupConfig: {
       plugins: [rawTextPlugin()],
     },

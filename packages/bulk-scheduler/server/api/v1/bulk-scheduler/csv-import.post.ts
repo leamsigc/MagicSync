@@ -1,6 +1,7 @@
 import { checkUserIsLogin } from '#layers/BaseAuth/server/utils/AuthHelpers'
 import { parseFromBuffer } from '#layers/BaseBulkScheduler/utils/csvParser'
 import { bulkSchedulerService, type CsvImportRequest } from '#layers/BaseBulkScheduler/server/services/bulkScheduler.service'
+import { accessErrorStatus, requireBusinessAccess } from '#layers/BaseDB/server/utils/business-access'
 
 export default defineEventHandler(async (event) => {
   const log = useLogger(event)
@@ -25,21 +26,25 @@ export default defineEventHandler(async (event) => {
     let distributeEvenly = false
     let selectedAssets: string[] = []
 
+    // h3 v2 multipart field data is a Uint8Array; its toString() would emit
+    // comma-separated bytes instead of decoding the field.
+    const fieldText = (data: Uint8Array) => Buffer.from(data).toString('utf8')
+
     for (const field of formData) {
       if (field.name === 'file' && field.data) {
-        csvData = field.data
+        csvData = Buffer.from(field.data)
       } else if (field.name === 'platforms') {
-        platforms = JSON.parse(field.data.toString())
+        platforms = JSON.parse(fieldText(field.data))
       } else if (field.name === 'businessId') {
-        businessId = field.data.toString()
+        businessId = fieldText(field.data)
       } else if (field.name === 'startDate') {
-        startDate = new Date(field.data.toString())
+        startDate = new Date(fieldText(field.data))
       } else if (field.name === 'endDate') {
-        endDate = new Date(field.data.toString())
+        endDate = new Date(fieldText(field.data))
       } else if (field.name === 'distributeEvenly') {
-        distributeEvenly = field.data.toString() === 'true'
+        distributeEvenly = fieldText(field.data) === 'true'
       } else if (field.name === 'selectedAssets') {
-        selectedAssets = JSON.parse(field.data.toString())
+        selectedAssets = JSON.parse(fieldText(field.data))
       }
     }
 
@@ -58,6 +63,14 @@ export default defineEventHandler(async (event) => {
       throw createError({
         statusCode: 400,
         statusMessage: 'Business ID is required'
+      })
+    }
+
+    const access = await requireBusinessAccess(event, user.id, businessId)
+    if (!access.success || !access.data) {
+      throw createError({
+        statusCode: accessErrorStatus(access.code),
+        statusMessage: access.error ?? 'You do not have permission to import posts for this business'
       })
     }
 
@@ -119,7 +132,7 @@ export default defineEventHandler(async (event) => {
     log.error('Internal server error', { error: errorMessage })
     throw createError({
       statusCode: 500,
-      statusMessage: `Internal server error: ${errorMessage}`
+      statusMessage: 'Internal server error'
     })
   }
 })

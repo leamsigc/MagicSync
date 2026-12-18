@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { effectiveCall, parseSectionPayload, type ToolCallLike } from '../../../../../composables/ai-tools/chat/runSections'
 import { accountForTab, buildPostPayload, platformLabel, type PostTab, type SocialAccount } from './draftPreview'
+import DraftPreviewCard from './DraftPreviewCard.vue'
 
 interface ComposePayload {
   content: string
@@ -199,7 +200,6 @@ function variantsFor(): Record<string, string> {
   )
 }
 
-/** Hand the draft to the full composer so it can be finished with real parity. */
 function handleCompose(): void {
   const tab = activeTab.value
   if (!tab) return

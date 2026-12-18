@@ -17,7 +17,9 @@
     "@local-monorepo/shared": "workspace:*",
     "@local-monorepo/ui": "workspace:*",
     "@nuxtjs/i18n": "catalog:",
+    "dayjs": "catalog:",
     "evlog": "catalog:",
+    "ofetch": "^1.5.1",
     "zod": "catalog:"
   },
   "devDependencies": {

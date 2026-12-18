@@ -178,7 +178,7 @@ In Coolify, open the **Environment Variables** tab for your resource. You can pa
 NUXT_HOST=0.0.0.0
 NUXT_APP_URL=https://magicsync.dev:8888
 NUXT_BASE_URL=https://magicsync.dev:8888
-NUXT_SESSION_PASSWORD=<generate-with-openssl-rand-hex-32>
+NUXT_APP_SECRET=<generate-with-openssl-rand-hex-32>
 
 # ============================================================
 # BETTER AUTH
@@ -249,7 +249,7 @@ Run the following on your local machine or server:
 ```bash
 openssl rand -hex 32  # JWT
 openssl rand -hex 32  # SQLD_AUTH_JWT_KEY
-openssl rand -hex 32  # NUXT_SESSION_PASSWORD
+openssl rand -hex 32  # NUXT_APP_SECRET
 openssl rand -hex 32  # NUXT_BETTER_AUTH_SECRET
 openssl rand -hex 32  # BETTER_AUTH_SECRET
 openssl rand -hex 32  # NUXT_PUBLISH_SECRET

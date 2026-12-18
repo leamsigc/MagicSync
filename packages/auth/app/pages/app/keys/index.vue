@@ -29,7 +29,8 @@ const {
 const revokeLoading = ref<string | null>(null)
 const showCreateModal = ref(false)
 const newKeyName = ref('')
-const newKeyExpires = ref(90)
+const NINETY_DAYS = 90 * 24 * 60 * 60
+const newKeyExpires = ref(NINETY_DAYS)
 const creating = ref(false)
 const deleteLoading = ref<string | null>(null)
 const copied = ref(false)
@@ -147,7 +148,7 @@ async function handleCreate(): Promise<void> {
     await createApiKey(newKeyName.value, activeBusinessId.value, newKeyExpires.value || undefined)
     showCreateModal.value = false
     newKeyName.value = ''
-    newKeyExpires.value = 90
+    newKeyExpires.value = NINETY_DAYS
     toast.add({ title: t('keyCreatedSuccess'), color: 'success' })
   }
   catch (error: unknown) {

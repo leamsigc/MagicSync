@@ -78,7 +78,8 @@ state, commands, and observable proof.
 
 ## Features
 
-Live state is from drives on 2026-10-04. **Proven** means a real user path was
+Live state is from drives on 2026-10-04 and, for the `platform-*` rows, on
+2026-12-17. **Proven** means a real user path was
 driven and the end state was re-read through a second view. **Partial** means the
 page was driven but the specific behaviour listed has not been observed yet.
 
@@ -95,6 +96,13 @@ page was driven but the specific behaviour listed has not been observed yet.
 | [Content board](./content-board.md) | `/app/business/:id/content` — four-column kanban, create and move cards | **Partial.** Four columns and the handle set proven. Card creation was not observed completing |
 | [Auto-reply campaigns](./auto-reply-campaigns.md) | `/app/auto-reply` — keyword-to-DM campaigns, presets, keyword matcher | **Partial.** Dialog layout and field names proven. The matcher was not observed returning a result |
 | [Auto-repost](./auto-repost.md) | `/app/posts/auto-repost` — interval and cap rules per post | **Partial.** Page and config API proven. A save was not observed confirming |
+| [Platform identity](./platform-auth.md) | `/register`, the `/login` gate, `/app/profile`, `/app/keys`, `/accept-invitation`, notification prefs via API | **Proven (2026-12-17).** Real form registration, the OAuth-only login gate holds while the API sign-in still works, keys CRUD through the real dialog, an invitation accepted through the real page |
+| [Business identity](./platform-business.md) | `/app/business/initial` gate, create wizard, `/app/business` directory, `[id]/edit` hub redirect | **Proven (2026-12-17).** Gate redirects, the wizard saves without touching the LLM, the directory lists the row, the edit hub renders the saved name |
+| [Billing safe state](./platform-billing.md) | `/app/billing` with no Stripe keys configured | **Proven (2026-12-17).** Not-configured banner, three tabs switch in place, every plan CTA is a disabled Unavailable button |
+| [Dashboards](./platform-dashboards.md) | `/app/home` picker, `/app/toolbox` gallery, `/app/post/video` wizard to the script editor | **Proven (2026-12-17).** Picker lists the business, ≥5 tool cards link out, the video wizard's Generate gate holds and step 2 renders. Review & Publish never driven |
+| [Live sessions](./platform-live.md) | `/api/v1/live/sessions/*` — API-only, no page by design | **Proven (2026-12-17).** Anonymous 401, businessId gate 400, create→list→read→end lifecycle, idempotent END |
+| [Publishing (inspection)](./platform-publishing.md) | legacy `/publishing` redirect, hub publishing tab, publish wizard | **Proven (2026-12-17), inspect-only.** All three render; no connection, job, or publish was ever created |
+| [Public surfaces](./platform-public.md) | `/`, `/blog` + `/blogs/<slug>`, `/ui-preview` | **Proven (2026-12-17).** Home and blog render, a post opens, the gallery renders. Anonymous, no writes |
 
 ## Defects found and fixed on 2026-10-04
 
@@ -203,6 +211,51 @@ wrong answer first.
   that way sends the assets somewhere else and the run reports a success. Use a
   real Playwright click on the select, then click the option.
 
+## Defects found and fixed on 2026-12-17
+
+The platform-identity pass (`verify-platform-*`, see the feature rows above).
+Product defects were reproduced on the running app, fixed, and re-driven:
+
+- **Every API-key creation from the `/app/keys` dialog failed with 400.**
+  `newKeyExpires` defaulted to a raw `90` while the dialog's option values are
+  seconds, so an untouched create posted `expiresIn: 90` — below better-auth's
+  minimum — and the route answered "The expiresIn is smaller than the
+  predefined minimum value." The ref and its post-success reset now use a
+  `NINETY_DAYS = 90 * 24 * 60 * 60` constant. Proved live: auth test 04
+  creates and deletes a real key through the dialog.
+- **`/accept-invitation` shipped sixteen hardcoded English strings.** The page
+  now loads one four-locale JSON and every string routes through `t()`.
+
+Test-side defects:
+
+- **`registry.spec.ts` expected `>= 5` seeded specialists; the product has had
+  exactly four since the spec was written.** The array's only two commits never
+  changed its length (git evidence in the spec's comment). A wrong constant
+  from birth, not a regression — fixed to `>= 4`.
+
+## Harness traps found on 2026-12-17
+
+Each one produced a silently wrong or confidently wrong run before it was
+caught. The auth ones are documented in `../SKILL.md` § *Auth-layer traps*:
+
+- **`APIRequestContext` silently ignores a per-request `cookies` option.** The
+  call falls back to the context jar and can authenticate as the wrong user.
+  Pass auth as `headers: authHeaders(user)`. Related pre-existing hazard:
+  `createActiveBusiness` still passes the ignored `cookies` option and only
+  works because its callers' jars already hold the right session.
+- **One request context, one user.** A second sign-in through the same context
+  overwrites `better-auth.session_token`; run secondary sign-ins in a
+  throwaway context that is disposed afterwards.
+- **Raw `/api/auth` POSTs need Origin and Referer** or better-auth's CSRF
+  check answers 403 `MISSING_OR_NULL_ORIGIN`.
+- **Auth routes are rate limited 10 requests/min per IP, machine-wide.**
+  Serialize runs with `flock /tmp/opencode/playwright.lock`.
+- **The business name renders twice after invitation acceptance** (switcher
+  label + directory heading), so a bare `getByText` trips strict mode; scope
+  to `getByRole('heading', { name }).first()`.
+- **Playwright has no `getByDisplayValue`.** Assert inputs with
+  `getByLabel(...)` + `toHaveValue(...)`.
+
 ## Open decisions, not defects
 
 These need a product call. Do not "fix" them without an answer.
@@ -217,6 +270,11 @@ These need a product call. Do not "fix" them without an answer.
   only when the `autoreply:process` task polls a watched Instagram post, so a
   comment appears only for posts an auto-reply campaign already watches. A general
   comment-polling pipeline does not exist.
+- **The keys dialog's "Never" expiry option cannot work as shipped.** It would
+  post `expiresIn: 0`, better-auth rejects that (`>= 1`), and the page's
+  `0 || undefined` silently maps it to the 90-day default. A non-expiring key
+  needs a contract change the route understands, not a frontend tweak. Found
+  by the 2026-12-17 platform pass; reported, not fixed.
 
 ## PRD reconciliation
 
@@ -242,7 +300,7 @@ as unfixed.
 
 ## Coverage backlog
 
-The map covers 10 features. The product has roughly 85 user-facing pages. These
+The map covers 17 features. The product has roughly 85 user-facing pages. These
 routes are **unverified**. They are listed so the next pass knows where to go, not
 as claims that anything is broken. No feature file exists for them yet, and none
 should be written until the route has been driven.
@@ -260,9 +318,6 @@ shipped PRD:
 - `/app/templates` plus its chat, email, images, and variables children
 - `/app/ai-tools/agents`, `/knowledge`, `/settings`, `/skills`, `/tools`
 - `/app/bulk-scheduler` plus `csv-import` and `generate`
-- `/app/keys` — the API key surface behind the MCP toolkit
-- `/app/profile` — the single profile + account view (the old `/app/account` route is gone)
-- `/app/toolbox`, `/app/home`, `/app/post/video`
 - `/app/admin` and its seven children. Admin-only, so it needs an admin fixture
 - `/app/tools/*` (content-split, growth-stratergy with create and data,
   text-to-speech, video-cropper)

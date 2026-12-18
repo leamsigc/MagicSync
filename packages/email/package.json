@@ -14,8 +14,9 @@
   "dependencies": {
     "@local-monorepo/db": "workspace:*",
     "@local-monorepo/ui": "workspace:*",
-    "mjml": "catalog:",
-    "evlog": "catalog:"
+    "better-auth": "catalog:",
+    "evlog": "catalog:",
+    "mjml": "catalog:"
   },
   "devDependencies": {
     "@nuxt/eslint": "catalog:",

@@ -65,7 +65,7 @@ The fastest way to run MagicSync on your own server.
    NUXT_BETTER_AUTH_URL=https://your-domain.com
    NUXT_BETTER_AUTH_SECRET=$(openssl rand -hex 32)
    BETTER_AUTH_SECRET=$NUXT_BETTER_AUTH_SECRET
-   NUXT_SESSION_PASSWORD=$(openssl rand -hex 32)
+   NUXT_APP_SECRET=$(openssl rand -hex 32)
 
    # Credential envelopes + machine routes
    NUXT_PUBLISH_SECRET=$(openssl rand -hex 32)
@@ -161,7 +161,7 @@ The dev image includes bash, curl, ffmpeg, and the pinned yt-dlp binary. For the
 | `NUXT_TURSO_DATABASE_URL` | Yes | `http://db:8080` in Compose (or `file:./local.db` for dev) |
 | `NUXT_BETTER_AUTH_URL` | Yes | Public URL of the site |
 | `NUXT_BETTER_AUTH_SECRET` / `BETTER_AUTH_SECRET` | Yes | Auth signing secret — must match |
-| `NUXT_SESSION_PASSWORD` | Yes | Session encryption (32+ chars) |
+| `NUXT_APP_SECRET` | Yes | App/session signing secret (32+ chars; seals nuxt-auth-utils sessions and OG image URLs) |
 | `NUXT_PUBLISH_SECRET` | Yes | AES-256-GCM key for credential envelopes and tool-backend secrets |
 | `MACHINE_BRIDGE_SECRET` | Yes | HMAC secret for GitHub Actions / internal machine routes |
 | `OPENAI_API_KEY` / `NUXT_GOOGLE_GENERATIVE_AI_API_KEY` | No | Server-side provider keys (users can override per business) |
@@ -200,7 +200,7 @@ cp -r sqld backups/sqld-$(date +%Y%m%d)
 | `SCRAPEGRAPH_NOT_CONFIGURED` | Add a ScrapeGraphAI key in AI settings → Tool backends or set `SGAI_API_KEY` |
 | `PYTHON_BACKEND_UNREACHABLE` | Start the sidecar (`docker compose --profile tools up -d`) and verify `PYTHON_TOOLS_URL` |
 | Database connection failed | Ensure `JWT` equals `NUXT_TURSO_AUTH_TOKEN` and `NUXT_TURSO_DATABASE_URL` is `http://db:8080` |
-| Cannot log in | Check `NUXT_BETTER_AUTH_SECRET`, `BETTER_AUTH_SECRET`, and `NUXT_SESSION_PASSWORD` |
+| Cannot log in | Check `NUXT_BETTER_AUTH_SECRET`, `BETTER_AUTH_SECRET`, and `NUXT_APP_SECRET` |
 | Container unhealthy | Check `docker compose logs site`; first boot runs migrations and can take a moment |
 
 ---

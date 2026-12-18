@@ -1,4 +1,3 @@
-<!--  Translation file -->
 <i18n src="./generate.json"></i18n>
 
 <script lang="ts" setup>
@@ -99,7 +98,6 @@ const saveVariable = () => {
     const oldName = customVariables.value[editingVariableIndex.value]?.name || ''
     customVariables.value[editingVariableIndex.value] = v
 
-    // Update data rows if name changed
     if (oldName !== v.name) {
       contentRows.value.forEach(row => {
         row[v.name] = row[oldName] || ''
@@ -107,7 +105,6 @@ const saveVariable = () => {
       })
     }
   } else {
-    // Check for duplicates
     if (customVariables.value.some(existing => existing.name === v.name)) {
       alert('Variable name already exists')
       return
@@ -128,6 +125,10 @@ const removeVariable = (index: number) => {
   contentRows.value.forEach(row => {
     delete row[v.name]
   })
+}
+
+const closeVariableModal = () => {
+  isVariableModalOpen.value = false
 }
 
 const openAddRowModal = () => {
@@ -153,6 +154,10 @@ const saveRow = () => {
   isRowModalOpen.value = false
 }
 
+const closeRowModal = () => {
+  isRowModalOpen.value = false
+}
+
 const removeRow = (index: number) => {
   contentRows.value.splice(index, 1)
 }
@@ -165,9 +170,6 @@ const handleCsvImport = async (event: Event) => {
   try {
     const { variables, rows } = await parseCsv(file)
 
-    // Replace or merge? I'll replace for now to keep it clean, or merge if they already have data.
-    // Actually, user probably wants to replace if they are importing.
-    // I'll show a confirm if they have data.
     if (customVariables.value.length > 0 || contentRows.value.length > 0) {
       if (!confirm('This will replace your current custom variables and rows. Continue?')) {
         return
@@ -215,6 +217,14 @@ const canGenerate = computed(() => {
   )
 })
 
+const readyRowCount = computed(() => {
+  const names = customVariables.value.map(variable => variable.name)
+  return contentRows.value.filter((row) => {
+    if (names.length === 0) return Object.values(row).some(value => (value ?? '').trim().length > 0)
+    return names.every(name => (row[name] ?? '').trim().length > 0)
+  }).length
+})
+
 const handleGenerate = async () => {
   if (!canGenerate.value) return
 
@@ -250,7 +260,6 @@ const handleGenerate = async () => {
       </UButton>
     </div>
 
-    <!-- Data Table and Variables Grouped -->
     <UCard :ui="{ body: 'p-0' }">
       <template #header>
         <div class="flex flex-col gap-4">
@@ -269,7 +278,6 @@ const handleGenerate = async () => {
             <input ref="csvFileInput" type="file" accept=".csv" class="hidden" @change="handleCsvImport" />
           </div>
 
-          <!-- Variables Toolbar -->
           <div class="flex flex-wrap items-center gap-3 p-3  rounded-lg">
             <span class="text-xs font-semibold uppercase tracking-wider text-neutral-500">
               {{ t('generate.customVariablesTitle') }}
@@ -428,7 +436,7 @@ const handleGenerate = async () => {
             <div class="pt-4 border-t border-zinc-100">
               <div class="flex items-center justify-between mb-4">
                 <span class="text-sm font-medium">{{ t('generate.readyToPost') }}</span>
-                <span class="text-lg font-bold text-primary">{{ contentRows.length }} {{ t('generate.items') }}</span>
+                <span class="text-lg font-bold text-primary">{{ readyRowCount }} {{ t('generate.items') }}</span>
               </div>
 
               <UButton color="primary" block size="lg" :loading="isLoading" :disabled="!canGenerate"
@@ -444,7 +452,6 @@ const handleGenerate = async () => {
       </div>
     </div>
 
-    <!-- Variable Management Modal -->
     <UModal v-model:open="isVariableModalOpen">
       <template #content>
         <UCard>
@@ -453,7 +460,7 @@ const handleGenerate = async () => {
               <h3 class="text-lg font-bold">
                 {{ editingVariableIndex !== null ? t('generate.editVariable') : t('generate.addCustomVariable') }}
               </h3>
-              <UButton icon="i-heroicons-x-mark" color="neutral" variant="ghost" @click="isVariableModalOpen = false" />
+              <UButton icon="i-heroicons-x-mark" color="neutral" variant="ghost" @click="closeVariableModal" />
             </div>
           </template>
 
@@ -469,7 +476,7 @@ const handleGenerate = async () => {
             </UFormField>
 
             <div class="flex justify-end gap-3 pt-4">
-              <UButton color="neutral" variant="ghost" @click="isVariableModalOpen = false">{{ t('generate.cancel') }}
+              <UButton color="neutral" variant="ghost" @click="closeVariableModal">{{ t('generate.cancel') }}
               </UButton>
               <UButton type="submit" color="primary">
                 {{ editingVariableIndex !== null ? t('generate.updateVariable') : t('generate.addVariable') }}
@@ -480,7 +487,6 @@ const handleGenerate = async () => {
       </template>
     </UModal>
 
-    <!-- Row Management Modal -->
     <UModal v-model:open="isRowModalOpen">
       <template #content>
         <UCard>
@@ -489,7 +495,7 @@ const handleGenerate = async () => {
               <h3 class="text-lg font-bold">
                 {{ editingRowIndex !== null ? t('generate.editContentRow') : t('generate.addContentRow') }}
               </h3>
-              <UButton icon="i-heroicons-x-mark" color="neutral" variant="ghost" @click="isRowModalOpen = false" />
+              <UButton icon="i-heroicons-x-mark" color="neutral" variant="ghost" @click="closeRowModal" />
             </div>
           </template>
 
@@ -504,7 +510,7 @@ const handleGenerate = async () => {
             </div>
 
             <div class="flex justify-end gap-3 pt-4">
-              <UButton color="neutral" variant="ghost" @click="isRowModalOpen = false">{{ t('generate.cancel') }}
+              <UButton color="neutral" variant="ghost" @click="closeRowModal">{{ t('generate.cancel') }}
               </UButton>
               <UButton type="submit" color="primary" :disabled="customVariables.length === 0">
                 {{ editingRowIndex !== null ? t('generate.updateRow') : t('generate.addRow') }}

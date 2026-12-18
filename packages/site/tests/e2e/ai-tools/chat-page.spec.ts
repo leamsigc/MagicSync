@@ -82,49 +82,45 @@ test.describe('Chat Page', () => {
   })
 
   test('should display the operator home and safe mode', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: 'Your marketing command center' })).toBeVisible()
-    await expect(page.getByText('Human approval required')).toBeVisible()
-    await expect(page.getByText('What should we work on?')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Talk to your operator' })).toBeVisible()
+    await expect(page.getByTestId('operator-safe-mode')).toBeVisible()
   })
 
-  test('should expose orchestration starters', async ({ page }) => {
-    await expect(page.getByRole('button', { name: 'Morning brief' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Find calendar gaps' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Create next ideas' })).toBeVisible()
+  test('should expose the header operator actions', async ({ page }) => {
+    await expect(page.getByTestId('operator-morning-review')).toBeVisible()
+    await expect(page.getByTestId('open-operator-console')).toBeVisible()
   })
 
   test('should show the clean composer and keep advanced controls behind actions', async ({ page }) => {
     await expect(page.getByRole('button', { name: 'Add file' })).toBeVisible()
     await expect(page.getByTestId('chat-options-toggle')).toBeVisible()
-    await expect(page.getByPlaceholder('Tell me what you need...')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Goals' })).not.toBeVisible()
-    await expect(page.getByRole('button', { name: 'Tools' })).not.toBeVisible()
+    await expect(page.getByTestId('chat-input')).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 
-  test('should open activity in a slideover from the header', async ({ page }) => {
-    await page.getByRole('button', { name: 'Activity' }).click()
-    await expect(page.getByText('Live work and recent runs')).toBeVisible()
-    await expect(page.getByText('Recent agent runs')).toBeVisible()
+  test('should open the operator console in a slideover from the header', async ({ page }) => {
+    await page.getByTestId('open-operator-console').click()
+    await expect(page.getByText('Operator console')).toBeVisible()
+    await expect(page.getByText('Approvals waiting on you, and what the agent has done.')).toBeVisible()
   })
 
-  test('should prompt to add a business when none exists', async ({ page }) => {
-    await page.unroute('**/api/v1/business')
-    await page.route('**/api/v1/business', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ data: [] }),
-      })
-    })
+  test('should route to business setup when none exists', async ({ page, playwright }) => {
+    const api = await playwright.request.newContext({ baseURL: 'http://localhost:3000' })
+    const lonely = await createTestUser(api)
+    await blockHeavyAssets(page)
+    await loginWith(page, lonely)
     await page.goto('/app/chat')
     await waitForHydration(page)
-    await expect(page.getByRole('heading', { name: 'First, add your business' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Add my business' })).toBeVisible()
+    await expect(page).toHaveURL(/\/app\/business\/initial/, { timeout: 20000 })
   })
 
   test('should show the options button with the default selection summary', async ({ page }) => {
-    await expect(page.getByTestId('chat-options-toggle')).toBeVisible()
-    await expect(page.getByText('Auto (recommended) · All tools on · No extra skills')).toBeVisible()
+    await page.getByTestId('chat-options-toggle').click()
+    const panel = page.getByRole('dialog').first()
+    await expect(panel.getByText('Chat options')).toBeVisible()
+    await expect(panel.getByText('Agent, session, tool and skill settings.')).toBeVisible()
+    await panel.getByRole('switch').click()
+    await expect(panel.getByText('Auto (recommended) · All tools on · No extra skills')).toBeVisible()
   })
 
   test('should open the options panel with agent, tools and skills pickers', async ({ page }) => {
@@ -132,13 +128,14 @@ test.describe('Chat Page', () => {
     await page.goto('/app/chat')
     await waitForHydration(page)
     await page.getByTestId('chat-options-toggle').click()
-    await expect(page.getByText('Chat options')).toBeVisible()
-    await expect(page.getByText('Agent', { exact: true })).toBeVisible()
-    await expect(page.getByText('Tools', { exact: true })).toBeVisible()
-    await expect(page.getByText('Skills', { exact: true })).toBeVisible()
-    await expect(page.getByRole('checkbox', { name: 'web_search' })).toBeVisible()
-    await expect(page.getByRole('checkbox', { name: 'content-writer' })).toBeVisible()
-    await expect(page.getByRole('checkbox', { name: 'Brand voice' })).toBeVisible()
+    const panel = page.getByRole('dialog').first()
+    await panel.getByRole('switch').click()
+    await expect(panel.getByText('Agent', { exact: true })).toBeVisible()
+    await expect(panel.getByText('Tools', { exact: true })).toBeVisible()
+    await expect(panel.getByText('Skills', { exact: true })).toBeVisible()
+    await expect(panel.getByRole('checkbox', { name: 'web_search' })).toBeVisible()
+    await expect(panel.getByRole('checkbox', { name: 'content-writer' })).toBeVisible()
+    await expect(panel.getByRole('checkbox', { name: 'Brand voice' })).toBeVisible()
   })
 
   test('should narrow the tool list when an agent is selected', async ({ page }) => {
@@ -146,11 +143,13 @@ test.describe('Chat Page', () => {
     await page.goto('/app/chat')
     await waitForHydration(page)
     await page.getByTestId('chat-options-toggle').click()
-    await page.locator('footer').getByRole('button', { name: 'Show popup' }).click()
+    const panel = page.getByRole('dialog').first()
+    await panel.getByRole('switch').click()
+    await panel.getByRole('button', { name: /Auto \(recommended\)/ }).click()
     await page.getByRole('option', { name: 'Writer' }).click()
-    await expect(page.getByRole('checkbox', { name: 'write_post' })).toBeVisible()
-    await expect(page.getByRole('checkbox', { name: 'web_search' })).not.toBeVisible()
-    await expect(page.getByText('Writer · All tools on · No extra skills')).toBeVisible()
+    await expect(panel.getByRole('checkbox', { name: 'write_post' })).toBeVisible()
+    await expect(panel.getByRole('checkbox', { name: 'web_search' })).not.toBeVisible()
+    await expect(panel.getByText('Writer · All tools on · No extra skills')).toBeVisible()
   })
 
   test('should persist the selection summary across reloads', async ({ page }) => {
@@ -158,10 +157,13 @@ test.describe('Chat Page', () => {
     await page.goto('/app/chat')
     await waitForHydration(page)
     await page.getByTestId('chat-options-toggle').click()
-    await page.locator('footer').getByRole('button', { name: 'Show popup' }).click()
+    const panel = page.getByRole('dialog').first()
+    await panel.getByRole('switch').click()
+    await panel.getByRole('button', { name: /Auto \(recommended\)/ }).click()
     await page.getByRole('option', { name: 'Writer' }).click()
     await page.goto('/app/chat')
     await waitForHydration(page)
-    await expect(page.getByText('Writer · All tools on · No extra skills')).toBeVisible()
+    await page.getByTestId('chat-options-toggle').click()
+    await expect(page.getByRole('dialog').first().getByText('Writer · All tools on · No extra skills')).toBeVisible()
   })
 })

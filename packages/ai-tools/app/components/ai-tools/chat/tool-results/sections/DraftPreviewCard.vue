@@ -1,6 +1,7 @@
 <i18n src="#site/app/pages/app/chat/chat.json"></i18n>
 <script setup lang="ts">
 import { chromeFor, platformLabel, type PostTab, type SocialAccount } from './draftPreview'
+import DraftActionBar from './DraftActionBar.vue'
 
 const props = defineProps<{
   tab: PostTab

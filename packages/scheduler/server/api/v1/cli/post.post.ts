@@ -4,22 +4,23 @@ import { assetService } from '#layers/BaseShared/server/services/asset.service'
 import { socialMediaAccountService } from '#layers/BaseDB/server/services/social-media-account.service'
 import { postService } from '#layers/BaseDB/server/services/post.service'
 import { platformConfigurations } from '#layers/BaseShared/shared/platformConstants'
+import { safeFetch } from '#layers/BaseShared/server/utils/ssrf'
 
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:3000/api/v1/ai/generate'
+
+const MAX_MEDIA_IMAGE_BYTES = 25 * 1024 * 1024
+const MAX_MEDIA_VIDEO_BYTES = 250 * 1024 * 1024
 
 interface ExternalPostBody {
   /** Default content for all platforms (can be overridden per-platform) */
   content: string
-  /** Specific platforms to post to */
   platforms: string[]
-  /** Media attachments */
   media?: {
     image?: string[]
     video?: string
   }
   /** ISO date string — if in the past or omitted, posts immediately */
   scheduledAt?: string
-  /** Array of comment prompts for AI to generate platform-specific comments */
   commentPrompts?: string[]
   /** Per-platform content overrides */
   platformContent?: Record<string, {
@@ -81,11 +82,11 @@ async function downloadAndCreateAssets(userId: string, businessId: string, media
 
   async function downloadAndStore(url: string, type: 'image' | 'video'): Promise<{ uniqueFilename: string; fileExtension: string; mimeType: string; fileSize: number } | null> {
     try {
-      const response = await fetch(url)
-      if (!response.ok) return null
+      const maxBytes = type === 'image' ? MAX_MEDIA_IMAGE_BYTES : MAX_MEDIA_VIDEO_BYTES
+      const response = await safeFetch(url, { maxBytes })
+      if (response.status < 200 || response.status >= 300) return null
 
-      const buffer = await response.arrayBuffer()
-      const base64Content = Buffer.from(buffer).toString('base64')
+      const base64Content = response.body.toString('base64')
 
       const fileExtension = type === 'image' ? 'jpg' : 'mp4'
       const mimeType = type === 'image' ? 'image/jpeg' : 'video/mp4'
@@ -94,14 +95,14 @@ async function downloadAndCreateAssets(userId: string, businessId: string, media
       const serverFile: ServerFile = {
         name: `external_${uniqueFilename}.${fileExtension}`,
         content: `data:${mimeType};base64,${base64Content}`,
-        size: String(buffer.byteLength),
+        size: String(response.body.byteLength),
         type: mimeType,
         lastModified: String(Date.now()),
       }
 
       await storeFileLocally(serverFile, uniqueFilename, userFolder)
 
-      return { uniqueFilename, fileExtension, mimeType, fileSize: buffer.byteLength }
+      return { uniqueFilename, fileExtension, mimeType, fileSize: response.body.byteLength }
     } catch (error) {
       log?.error(`Failed to download ${type}:`, url, error)
       return null
@@ -185,8 +186,7 @@ export default defineEventHandler(async (event) => {
   log.set({ businessId, platforms: body.platforms, hasScheduledAt: !!body.scheduledAt })
 
   const accounts = await socialMediaAccountService.getAccountsByBusinessIdWithOutActiveCheck(businessId)
-  const connectedPlatforms = new Set(accounts.map(a => a.platform))
-  // @ts-ignore
+  const connectedPlatforms = new Set<string>(accounts.map(a => a.platform))
   const disconnectedPlatforms = body.platforms.filter(p => !connectedPlatforms.has(p))
 
   if (disconnectedPlatforms.length > 0) {
@@ -229,7 +229,6 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // Generate comments if prompts provided
   const comments: string[] = []
   if (body.commentPrompts && body.commentPrompts.length > 0) {
     for (const platform of body.platforms) {
@@ -279,7 +278,6 @@ export default defineEventHandler(async (event) => {
 
   const fullPost = await postService.findByIdFull({ postId: result.data.id, userId })
   const platformStatuses = fullPost?.platformPosts?.map((pp: any) => ({
-    // `platformPostId` holds the platform name on a platform_posts row.
     platform: pp.platformPostId || pp.socialAccountId,
     accountId: pp.socialAccountId,
     status: pp.status,

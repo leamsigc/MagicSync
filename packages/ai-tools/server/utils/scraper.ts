@@ -1,4 +1,9 @@
 import * as cheerio from 'cheerio';
+import { safeFetch } from '#layers/BaseShared/server/utils/ssrf';
+
+const MAX_HTML_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+const SCRAPER_HEADERS = { 'User-Agent': 'Mozilla/5.0 (compatible; MagicSyncBot/1.0)' };
 
 export interface ScrapedWebsiteData {
   html: string;
@@ -14,33 +19,21 @@ export interface ScrapedWebsiteData {
   metaTags: Record<string, string>;
 }
 
-/**
- * Scrape website metadata and content
- */
 export async function scrapeWebsite(url: string): Promise<ScrapedWebsiteData> {
   try {
-    // Validate URL
-    const parsedUrl = new URL(url);
-    if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-      throw new Error('Invalid URL protocol. Only HTTP and HTTPS are supported.');
-    }
-
-    // Fetch the website
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; MagicSyncBot/1.0)',
-      },
-      redirect: 'follow',
+    const result = await safeFetch(url, {
+      headers: SCRAPER_HEADERS,
+      maxBytes: MAX_HTML_BYTES,
     });
 
-    if (!response.ok) {
-      throw new Error(`Failed to fetch website: ${response.status} ${response.statusText}`);
+    if (result.status < 200 || result.status >= 300) {
+      throw new Error(`Failed to fetch website: ${result.status}`);
     }
 
-    const html = await response.text();
+    const html = result.body.toString('utf8');
+    const baseUrl = result.finalUrl;
     const $ = cheerio.load(html);
 
-    // Extract metadata
     const title =
       $('meta[property="og:title"]').attr('content') ||
       $('meta[name="twitter:title"]').attr('content') ||
@@ -58,21 +51,19 @@ export async function scrapeWebsite(url: string): Promise<ScrapedWebsiteData> {
       $('meta[name="twitter:image"]').attr('content') ||
       '';
 
-    // Extract favicon
     let favicon =
       $('link[rel="icon"]').attr('href') ||
       $('link[rel="shortcut icon"]').attr('href') ||
       $('link[rel="apple-touch-icon"]').attr('href') ||
       '/favicon.ico';
 
-    // Convert relative URLs to absolute
     if (favicon && !favicon.startsWith('http')) {
-      favicon = new URL(favicon, url).href;
+      favicon = new URL(favicon, baseUrl).href;
     }
 
     let absoluteOgImage = ogImage;
     if (ogImage && !ogImage.startsWith('http')) {
-      absoluteOgImage = new URL(ogImage, url).href;
+      absoluteOgImage = new URL(ogImage, baseUrl).href;
     }
 
     const themeColor = $('meta[name="theme-color"]').attr('content') || $('meta[name="msapplication-TileColor"]').attr('content');
@@ -80,7 +71,7 @@ export async function scrapeWebsite(url: string): Promise<ScrapedWebsiteData> {
     const fonts: string[] = [];
     $('link[rel="stylesheet"]').each((_, el) => {
       const href = $(el).attr('href');
-      if (href) fonts.push(href.startsWith('http') ? href : new URL(href, url).href);
+      if (href) fonts.push(href.startsWith('http') ? href : new URL(href, baseUrl).href);
     });
     $('style').each((_, el) => {
       const text = $(el).text();
@@ -154,23 +145,18 @@ export async function scrapeWebsite(url: string): Promise<ScrapedWebsiteData> {
   }
 }
 
-/**
- * Download image from URL and return as buffer
- */
 export async function downloadImage(imageUrl: string): Promise<Buffer> {
   try {
-    const response = await fetch(imageUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; MagicSyncBot/1.0)',
-      },
+    const result = await safeFetch(imageUrl, {
+      headers: SCRAPER_HEADERS,
+      maxBytes: MAX_IMAGE_BYTES,
     });
 
-    if (!response.ok) {
-      throw new Error(`Failed to download image: ${response.status}`);
+    if (result.status < 200 || result.status >= 300) {
+      throw new Error(`Failed to download image: ${result.status}`);
     }
 
-    const arrayBuffer = await response.arrayBuffer();
-    return Buffer.from(arrayBuffer);
+    return result.body;
   } catch (error) {
     log.error({ message: 'Image download error', error: String(error) });
     throw new Error('Failed to download image');

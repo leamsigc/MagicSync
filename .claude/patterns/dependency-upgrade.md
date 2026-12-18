@@ -57,6 +57,18 @@ is the only place the truth lives.
   must show one version.
 - `pnpm install` auto-appends to `minimumReleaseAgeExclude` when a new pin sits
   inside the release-age window. Expected — do not "fix" it.
+- Check a bumped package's **transitive dependency changes** before including it
+  in the catalog. `@flue/runtime` 2.3.1 demands pi `^1.5.0`, so it cannot move
+  while the pi packages stay pinned at `0.85.1`; hold the family together.
+- pnpm 12's release-age gate can fail on a transitive **exact** pin even when
+  the parent range resolves (seen with `@tanstack/vue-virtual@3.14.2` asking for
+  `@tanstack/virtual-core@3.22.0`). Pin the compatible pair from just before the
+  window in `overrides:` instead of bypassing the age gate for a same-day
+  release.
+- Run `pnpm peers check` after the bump; a framework minor can raise a peer floor
+  (`@nuxt/vite-server@4.7.1` wants vite `^8.4.0`) that the lockfile still
+  satisfies with an older transitive copy. Resolve it deliberately or record it
+  as a known peer warning.
 - Do not add a bundled sub-module to `modules`; a duplicate entry double-registers
   routes.
 - Do not add a type checker to run `typecheck` just for the upgrade; the

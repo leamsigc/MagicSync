@@ -4,14 +4,11 @@ import llmstxt from 'vitepress-plugin-llms'
 import { join } from 'node:path'
 import { ContributorsPlugin, ChangelogPlugin, MetadataPlugin } from './plugins'
 
-// Pass metadata file paths instead of loaded data
-// This allows plugins to load data lazily at build time
 const metadataDir = join(__dirname, '../metadata')
 const metadataIndexPath = join(metadataDir, 'index.json')
 const contributorsDataPath = join(metadataDir, 'contributors.json')
 const changelogDataPath = join(metadataDir, 'changelog.json')
 
-// https://vitepress.dev/reference/site-config
 export default withMermaid(defineConfig({
   title: 'MagicSync',
   description: 'The ultimate social media management platform. Schedule, analyze, and grow your audience.',
@@ -19,10 +16,6 @@ export default withMermaid(defineConfig({
   cleanUrls: true,
   lastUpdated: true,
   ignoreDeadLinks: true,
-  // `skills/**` holds agent instructions, not published pages (they are in no
-  // sidebar). Their SKILL.md frontmatter descriptions are written for agents —
-  // they contain rows like `props.x ?? true`, and the `?` makes VitePress's
-  // YAML frontmatter parser fail the whole build. Exclude them from the site.
   srcExclude: ['skills/**'],
   base: '/MagicSync/',
 
@@ -56,6 +49,7 @@ export default withMermaid(defineConfig({
     nav: [
       { text: 'Guide', link: '/guide/introduction', activeMatch: '/guide/' },
       { text: 'Ecosystem', link: '/ecosystem/tooling', activeMatch: '/ecosystem/' },
+      { text: 'Changelog', link: '/changelog' },
     ],
 
     sidebar: {
@@ -76,6 +70,7 @@ export default withMermaid(defineConfig({
           items: [
             { text: 'Layers', link: '/guide/layers' },
             { text: 'Roadmap', link: '/guide/roadmap' },
+            { text: 'Changelog', link: '/changelog' },
           ],
         },
         {
@@ -103,6 +98,7 @@ export default withMermaid(defineConfig({
             { text: 'Auto-Reply (Comment → DM)', link: '/guide/auto-reply' },
             { text: 'Facebook & Instagram Setup', link: '/guide/facebook-instagram-integration' },
             { text: 'Meta App Review', link: '/guide/meta-app-review' },
+            { text: 'Live Streaming & Unified Chat', link: '/guide/live-streaming' },
           ],
         },
         {
@@ -213,7 +209,6 @@ export default withMermaid(defineConfig({
     },
     codeTransformers: [
       {
-        // Code group support
         name: 'code-group-transformer',
         preprocess(code) {
           return code

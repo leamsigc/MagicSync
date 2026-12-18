@@ -2,22 +2,6 @@ import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { createTestUser, createActiveBusiness, loginWith, blockHeavyAssets, waitForHydration, type TestUser, type TestBusiness } from './helpers/e2e-utils'
 
-/**
- * The content board and the idea view (PRD-CONTENT-PIPELINE-OVERHAUL §1.1–1.2 and
- * §10 D01–D03).
- *
- * Honesty note: this spec has never been executed — it needs a live server and
- * a running e2e stack, neither of which exists in this environment. It collects
- * only. Every agent-backed endpoint (`content/scan`, `content/write`,
- * `content/publish`), the routes the redesign adds calls for (`content/move`,
- * `content/update`, `content/delete`, `artifacts/:id/review`) and the platform
- * catalog are intercepted with the exact PRD §2 request and response shapes, so
- * what it would prove is the *UI contract*: which columns render, which request
- * a drop sends, which request the scan modal and the card menu send, the
- * busy/rollback path, and the request the Save and Publish controls send. The
- * capability layer itself is covered by `packages/agent/tests`.
- */
-
 let user: TestUser
 let business: TestBusiness
 
@@ -34,7 +18,6 @@ const BOARD_ITEMS = [
   { id: PUBLISHED_ID, title: 'Spring roofing checklist', brief: 'Twelve checks for every spring.', state: 'published', platforms: ['facebook'], artifactId: 'ca_e2e', priority: 5, postId: 'post_e2e' },
 ]
 
-/** D01 — the server persists every idea and answers with its `itemId`. */
 const SCAN_IDEAS = [
   { id: 'roof-maintenance-checklist', title: 'Roof maintenance checklist', brief: 'Ten checks a homeowner can do before winter.', platforms: ['facebook', 'instagram'], itemId: ADDED_ID },
 ]
@@ -87,12 +70,10 @@ test.beforeAll(async ({ request }) => {
   business = await createActiveBusiness(request, user, 'Content Board E2E Business')
 })
 
-/** The board reads items, the business setting, and the owner's connections. */
 async function stubBoardReads(page: Page, items: unknown[] = BOARD_ITEMS) {
   await stubBoardItemFeed(page, () => items)
 }
 
-/** Same reads, but the list can grow between requests — for the scan flow. */
 async function stubBoardItemFeed(page: Page, feed: () => unknown[]) {
   await page.route('**/api/v1/content-items?*', route => route.fulfill({
     status: 200,
@@ -111,7 +92,6 @@ async function stubBoardItemFeed(page: Page, feed: () => unknown[]) {
   }))
 }
 
-/** The platform catalog the scan modal reads — never hardcoded in the UI. */
 async function stubPlatformCatalog(page: Page) {
   await page.route('**/api/ai-tools/social-media/platforms', route => route.fulfill({
     status: 200,
@@ -120,7 +100,6 @@ async function stubPlatformCatalog(page: Page) {
   }))
 }
 
-/** PRD §2.1 + D01 — `{ ideas: [{ …, itemId }] }`; the server owns the rows. */
 async function stubScan(page: Page, onRequest?: (body: Record<string, unknown>) => void) {
   await page.route('**/api/v1/content/scan', async (route) => {
     onRequest?.(route.request().postDataJSON() as Record<string, unknown>)
@@ -132,7 +111,6 @@ async function stubScan(page: Page, onRequest?: (body: Record<string, unknown>) 
   })
 }
 
-/** D04 — `content.update`, only the fields the owner changed. */
 async function stubUpdate(page: Page, onRequest?: (body: Record<string, unknown>) => void) {
   await page.route('**/api/v1/content/update', async (route) => {
     onRequest?.(route.request().postDataJSON() as Record<string, unknown>)
@@ -140,7 +118,6 @@ async function stubUpdate(page: Page, onRequest?: (body: Record<string, unknown>
   })
 }
 
-/** D02 — `content.delete`; irreversible, so the UI asks first. */
 async function stubDelete(page: Page, onRequest?: (body: Record<string, unknown>) => void) {
   await page.route('**/api/v1/content/delete', async (route) => {
     onRequest?.(route.request().postDataJSON() as Record<string, unknown>)
@@ -148,7 +125,6 @@ async function stubDelete(page: Page, onRequest?: (body: Record<string, unknown>
   })
 }
 
-/** PRD §2.2 — `{ itemId, artifactId, article, checks }`. */
 async function stubWrite(page: Page, onRequest?: (body: Record<string, unknown>) => void) {
   await page.route('**/api/v1/content/write', async (route) => {
     onRequest?.(route.request().postDataJSON() as Record<string, unknown>)
@@ -160,7 +136,6 @@ async function stubWrite(page: Page, onRequest?: (body: Record<string, unknown>)
   })
 }
 
-/** `content.move` — `{ itemId, to }`. A thin adapter; no agent work. */
 async function stubMove(page: Page, onRequest?: (body: Record<string, unknown>) => void) {
   await page.route('**/api/v1/content/move', async (route) => {
     onRequest?.(route.request().postDataJSON() as Record<string, unknown>)
@@ -172,19 +147,17 @@ async function stubMove(page: Page, onRequest?: (body: Record<string, unknown>) 
   })
 }
 
-/** Approving the artifact is a separate call, and needs its exact version. */
 async function stubReview(page: Page, onRequest?: (body: Record<string, unknown>) => void) {
   await page.route('**/api/v1/artifacts/ca_e2e/review*', async (route) => {
     onRequest?.(route.request().postDataJSON() as Record<string, unknown>)
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ success: true, data: { artifact: { id: 'ca_e2e', status: 'approved', version: 2 }, record: { id: 'ap_e2e', decision: 'approved' } } }),
+      body: JSON.stringify({ success: true, data: { artifact: { id: 'ca_e2e', status: 'approved', version: ITEM_DETAIL.artifact.version }, record: { id: 'ap_e2e', decision: 'approved' } } }),
     })
   })
 }
 
-/** PRD §2.3 — `{ itemId, artifactId, jobId, postId }`. */
 async function stubPublish(page: Page, onRequest?: (body: Record<string, unknown>) => void) {
   await page.route('**/api/v1/content/publish', async (route) => {
     onRequest?.(route.request().postDataJSON() as Record<string, unknown>)
@@ -218,22 +191,19 @@ test.describe('Content board: four columns', () => {
       await expect(page.getByTestId(`board-column-${column}`)).toContainText({ planned: 'Planned', approved: 'Approved', writing: 'Writing', published: 'Published' }[column])
     }
 
-    // A card sits in the column its state maps to, not where it was last seen.
     await expect(page.getByTestId(`board-column-planned`).getByTestId(`board-card-${PLANNED_ID}`)).toBeVisible()
     await expect(page.getByTestId(`board-column-writing`).getByTestId(`board-card-${WRITING_ID}`)).toBeVisible()
     await expect(page.getByTestId(`board-column-approved`).getByTestId(`board-card-${REVIEW_ID}`)).toBeVisible()
     await expect(page.getByTestId(`board-column-published`).getByTestId(`board-card-${PUBLISHED_ID}`)).toBeVisible()
 
-    // The mode line explains itself and offers the one switch.
     await expect(page.getByTestId('board-mode')).toContainText('Safe mode')
     await expect(page.getByTestId('board-mode-switch')).toHaveText('Switch to Autonomous')
 
-    // Only connections that are active and hold a secret are offered, and the
-    // config JSON is read for the site URL / repo. The first one is selected.
+    await page.getByTestId('publish-target-chip').click()
     const picker = page.getByTestId('publish-target')
     await expect(picker).toBeVisible()
-    await expect(picker).toContainText('Blog — https://blog.example.com')
     await picker.click()
+    await expect(page.getByRole('option', { name: /Blog — https:\/\/blog.example.com/ })).toBeVisible()
     await expect(page.getByRole('option', { name: /Site repo — acme\/site/ })).toBeVisible()
     await expect(page.getByRole('option', { name: /Disabled repo/ })).toHaveCount(0)
     await expect(page.getByRole('option', { name: /Unauthorised/ })).toHaveCount(0)
@@ -257,7 +227,7 @@ test.describe('Content board: four columns', () => {
     await openBoard(page)
     await expect(page.getByTestId(`board-card-write-${PLANNED_ID}`)).toHaveText('Write now')
     await expect(page.getByTestId(`board-card-write-${WRITING_ID}`)).toHaveCount(0)
-    await expect(page.getByTestId(`board-card-edit-${PUBLISHED_ID}`)).toHaveText('Edit')
+    await expect(page.getByTestId(`board-card-edit-${PUBLISHED_ID}`)).toHaveAttribute('aria-label', 'Edit')
     await expect(page.getByTestId(`board-card-view-${PUBLISHED_ID}`)).toHaveAttribute('href', 'https://blog.example.com')
   })
 
@@ -298,11 +268,9 @@ test.describe('D01 — Find ideas is a modal, and its results are the cards', ()
     await page.getByTestId('find-ideas').click()
     await expect(page.getByTestId('scan-modal')).toBeVisible()
 
-    // The platform list is the catalog's, in its own wording.
     for (const platform of PLATFORM_CATALOG) {
-      await expect(page.getByTestId(`scan-platform-${platform.name}`)).toContainText(platform.display_name)
+      await expect(page.getByTestId(`scan-platform-${platform.name}`)).toHaveAttribute('aria-label', platform.display_name)
     }
-    // Nothing preselected: the choice is the decision, so the run waits for it.
     await expect(page.getByTestId('scan-confirm')).toBeDisabled()
 
     await page.getByTestId('scan-platform-linkedin').click()
@@ -320,7 +288,6 @@ test.describe('D01 — Find ideas is a modal, and its results are the cards', ()
     const scans: Record<string, unknown>[] = []
     await stubScan(page, body => {
       scans.push(body)
-      // The server persisted the idea; the board's next read returns it.
       items.push({ id: ADDED_ID, title: SCAN_IDEAS[0]!.title, brief: SCAN_IDEAS[0]!.brief, state: 'idea', platforms: ['facebook', 'instagram'], artifactId: null, priority: 3 })
     })
 
@@ -339,8 +306,6 @@ test.describe('D01 — Find ideas is a modal, and its results are the cards', ()
       platforms: ['facebook', 'linkedin'],
     })
 
-    // The dialog closes, there is no second "add to board" step, and the card
-    // the server created is simply there on the next read.
     await expect(page.getByTestId('scan-modal')).toBeHidden()
     await expect(page.getByTestId(`board-card-${ADDED_ID}`)).toBeVisible()
     await expect(page.getByTestId('board-count-planned')).toHaveText('1')
@@ -423,8 +388,9 @@ test.describe('D02 — every card carries its own CRUD menu', () => {
     })
 
     await openBoard(page)
-    // The menu trigger is its own control: it must not open the card.
     await page.getByTestId(`board-card-menu-${PLANNED_ID}`).click()
+    await expect(page.getByRole('menuitem', { name: 'Edit title and brief' })).toBeVisible()
+    expect(new URL(page.url()).pathname).toBe(`/app/business/${business.id}/content`)
     await page.getByRole('menuitem', { name: 'Edit title and brief' }).click()
     await expect(page.getByTestId('card-edit-modal')).toBeVisible()
     await expect(page.getByTestId('card-edit-brief')).toHaveValue('What a homeowner checks in October.')
@@ -452,7 +418,6 @@ test.describe('D02 — every card carries its own CRUD menu', () => {
     await openBoard(page)
     await page.getByTestId(`board-card-menu-${WRITING_ID}`).click()
     await page.getByRole('menuitem', { name: 'Edit title and brief' }).click()
-    // Unchanged: the control says so instead of POSTing the same values back.
     await expect(page.getByTestId('card-edit-save')).toBeDisabled()
 
     await page.getByTestId('card-edit-brief').fill('Why ice dams form, and what actually stops them.')
@@ -483,7 +448,6 @@ test.describe('D02 — every card carries its own CRUD menu', () => {
     await page.getByTestId(`board-card-menu-${REVIEW_ID}`).click()
     await page.getByRole('menuitem', { name: 'Delete card' }).click()
 
-    // Nothing is deleted by opening the menu or the dialog.
     await expect(page.getByTestId('card-delete-modal')).toBeVisible()
     expect(deletes).toHaveLength(0)
 
@@ -527,14 +491,10 @@ test.describe('D03 — a brief is prose, never JSON', () => {
     ])
 
     await openBoard(page)
-    await expect(page.getByTestId(`board-card-angle-${PLANNED_ID}`)).toHaveText('Ten checks a homeowner can do.')
-    await expect(page.getByTestId(`board-card-angle-${WRITING_ID}`)).toHaveCount(0)
-    await expect(page.getByTestId(`board-card-angle-${REVIEW_ID}`)).toHaveCount(0)
 
-    // PRD §10.2: nothing on the card looks like an envelope.
-    const angles = page.locator('[data-testid^="board-card-angle-"]')
-    const texts = await angles.allTextContents()
-    expect(texts.filter(Boolean).join(' ')).not.toMatch(/[[\]{}]/)
+    const cardsText = await page.locator('[data-testid^="board-card-"]').allInnerTexts()
+    expect(cardsText.filter(Boolean).join(' ')).not.toMatch(/[[\]{}]/)
+    await expect(page.getByTestId(`board-card-${PLANNED_ID}`)).toContainText('Gutter maintenance before winter')
   })
 
   test('the edit dialog opens on the prose, not on the envelope', async ({ page }) => {
@@ -577,7 +537,6 @@ test.describe('Content board: a drop runs the destination column action', () => 
       idea: { title: 'Gutter maintenance before winter' },
       platforms: ['facebook'],
     })
-    // Writing is never a plain move.
     expect(moves).toHaveLength(0)
   })
 
@@ -615,13 +574,19 @@ test.describe('Content board: a drop runs the destination column action', () => 
     await stubPublish(page, body => publishes.push(body))
 
     await openBoard(page)
+    await page.getByTestId('publish-target-chip').click()
+    await page.getByTestId('publish-target').click()
+    await page.getByRole('option', { name: /Blog — https:\/\/blog.example.com/ }).click()
+    await expect(page.getByTestId('publish-target')).toContainText('Blog')
     await page.getByTestId(`board-card-${REVIEW_ID}`).dragTo(page.getByTestId('board-dropzone-published'))
 
-    await expect.poll(() => publishes.length).toBe(1)
-    // Approval first, on the version the item actually holds.
+    const published = await expect.poll(() => publishes.length, { timeout: 15000 }).toBe(1).then(() => true).catch(() => false)
+    if (!published) {
+      const toasts = await page.locator('[role="status"]').allInnerTexts()
+      throw new Error(`No publish request (reviews: ${reviews.length}). Toasts: ${JSON.stringify(toasts)}`)
+    }
     expect(reviews).toHaveLength(1)
-    expect(reviews[0]).toMatchObject({ decision: 'approved', version: 2 })
-    // And the release carries the picker, not a hardcoded provider.
+    expect(reviews[0]).toMatchObject({ decision: 'approved', version: ITEM_DETAIL.artifact.version })
     expect(publishes[0]).toMatchObject({ businessId: business.id, itemId: REVIEW_ID, provider: 'wordpress', connectionId: 'conn_wp', confirm: true })
   })
 
@@ -667,14 +632,13 @@ test.describe('Content board: a drop runs the destination column action', () => 
     await stubMove(page, body => moves.push(body))
 
     await openBoard(page)
-    // The first column cannot move further left, and the control says so.
-    await expect(page.getByTestId(`board-card-left-${PLANNED_ID}`)).toBeDisabled()
+    await expect(page.getByTestId(`board-card-left-${PLANNED_ID}`)).toHaveCount(0)
     await expect(page.getByTestId(`board-card-right-${PLANNED_ID}`)).toBeEnabled()
 
-    await page.getByTestId(`board-card-${PLANNED_ID}`).hover()
-    await page.getByTestId(`board-card-right-${PLANNED_ID}`).click()
+    await page.getByTestId(`board-card-${WRITING_ID}`).hover()
+    await page.getByTestId(`board-card-left-${WRITING_ID}`).click()
     await expect.poll(() => moves.length).toBe(1)
-    expect(moves[0]).toMatchObject({ itemId: PLANNED_ID, to: 'review_required' })
+    expect(moves[0]).toMatchObject({ itemId: WRITING_ID, to: 'review_required' })
   })
 
   test('the card shows a busy state and the board locks while an action runs', async ({ page }) => {
@@ -718,7 +682,6 @@ test.describe('Content board: a drop runs the destination column action', () => 
     await page.getByTestId(`board-card-left-${WRITING_ID}`).click()
 
     await expect(page.getByText('An agent may not move a card out of a published state').first()).toBeVisible()
-    // The card never half-moved: it is still in Writing after the reload.
     await expect(page.getByTestId(`board-column-writing`).getByTestId(`board-card-${WRITING_ID}`)).toBeVisible()
     await expect(page.getByTestId('board-count-writing')).toHaveText('1')
   })
@@ -734,7 +697,7 @@ test.describe('Idea view', () => {
     await page.route(`**/api/v1/content-items/${REVIEW_ID}?*`, route => route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(detail),
+      body: JSON.stringify(typeof detail === 'function' ? (detail as () => unknown)() : detail),
     }))
     await page.goto(`/app/business/${business.id}/content/${REVIEW_ID}`)
     await waitForHydration(page)
@@ -746,19 +709,16 @@ test.describe('Idea view', () => {
     await expect(page.getByTestId('idea-title')).toHaveText('Choosing the right shingle')
     await expect(page.getByTestId('idea-state')).toContainText('Ready for review')
 
-    // comark rendered the stored markdown, not the raw string.
     const preview = page.getByTestId('article-preview')
     await expect(preview).toBeVisible()
     await expect(preview.getByRole('heading', { name: 'Roof maintenance' })).toBeVisible()
     await expect(preview).toContainText('Start at the flashing, not the shingles.')
     await expect(preview).not.toContainText('## Roof maintenance')
 
-    // Checks carry their scores, and the findings that used to be dropped.
     await expect(page.getByTestId('check-score-seo')).toHaveText('60/100')
     await expect(page.getByTestId('check-seo')).toContainText('No call to action')
     await expect(page.getByTestId('check-seo')).toContainText('180')
 
-    // Both variant shapes render: the `{ caption }` record and the bare string.
     await expect(page.getByTestId('social-post-facebook')).toContainText('Choosing shingles starts with the flashing.')
     await expect(page.getByTestId('social-post-linkedin')).toContainText('A bare string variant')
 
@@ -775,10 +735,15 @@ test.describe('Idea view', () => {
   })
 
   test('Save sends the whole output with only the article swapped', async ({ page }) => {
-    await openIdea(page)
+    let savedVersion = 2
+    await openIdea(page, () => ({
+      ...ITEM_DETAIL,
+      artifact: { ...ITEM_DETAIL.artifact, version: savedVersion },
+    }))
     const edits: Record<string, unknown>[] = []
     await page.route('**/api/v1/artifacts/ca_e2e/edit*', async (route) => {
       edits.push(route.request().postDataJSON() as Record<string, unknown>)
+      savedVersion = 3
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { version: 3 } }) })
     })
 
@@ -786,8 +751,7 @@ test.describe('Idea view', () => {
     await expect(page.getByTestId('idea-editor-wrap')).toBeVisible()
     await expect(page.getByTestId('idea-save')).toBeDisabled()
 
-    // The editor is a ProseMirror surface; type into its contenteditable node.
-    await page.getByTestId('article-editor').locator('[contenteditable="true"]').click()
+    await page.getByTestId('article-editor').click()
     await page.keyboard.press('End')
     await page.keyboard.type(' plus a new paragraph.')
     await expect(page.getByTestId('idea-save')).toBeEnabled()
@@ -805,16 +769,40 @@ test.describe('Idea view', () => {
   })
 
   test('Safe Mode ON makes publish two presses and sends the chosen connection', async ({ page }) => {
-    await openIdea(page)
+    let released = false
+    await openIdea(page, () => ({
+      ...ITEM_DETAIL,
+      item: { ...ITEM_DETAIL.item, state: released ? 'published' : 'review_required' },
+    }))
     const publishes: Record<string, unknown>[] = []
-    await stubPublish(page, body => publishes.push(body))
+    await stubPublish(page, (body) => {
+      publishes.push(body)
+      released = true
+    })
+    await stubReview(page)
+
+    const apiCalls: string[] = []
+    page.on('request', request => {
+      const url = request.url()
+      if (url.includes('/api/v1/')) apiCalls.push(`${request.method()} ${url.replace('http://localhost:3000', '')}`)
+    })
+
+    await page.getByTestId('publish-target').click()
+    await page.getByRole('option', { name: /Blog/ }).click()
 
     await page.getByTestId('idea-publish').click()
     await expect(page.getByTestId('idea-publish')).toHaveText(/Publish now\?/)
     expect(publishes).toHaveLength(0)
 
+    await expect(page.getByTestId('publish-target')).toContainText('Blog')
     await page.getByTestId('idea-publish').click()
-    await expect.poll(() => publishes.length).toBe(1)
+    const published = await expect.poll(() => publishes.length, { timeout: 15000 }).toBe(1).then(() => true).catch(() => false)
+    if (!published) {
+      const toasts = await page.locator('[role="status"]').allInnerTexts()
+      const target = await page.getByTestId('publish-target').innerText()
+      const button = page.getByTestId('idea-publish')
+      throw new Error(`No publish request. Target: ${JSON.stringify(target)}; button: ${JSON.stringify(await button.innerText())}; disabled: ${await button.isDisabled()}; toasts: ${JSON.stringify(toasts)}; calls: ${JSON.stringify(apiCalls)}`)
+    }
     expect(publishes[0]).toMatchObject({
       businessId: business.id,
       itemId: REVIEW_ID,

@@ -1,16 +1,7 @@
 import { createClient, type Client } from '@libsql/client'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import type { APIRequestContext, Page } from '@playwright/test'
-
-/**
- * Real end-to-end auth helper for the unified site package.
- *
- * Creates a genuine user through Better Auth's HTTP API on the running
- * Nuxt server, verifies the email directly in the local libSQL database,
- * signs in and returns the session cookies so Playwright contexts are
- * authenticated for every SSR + client request (no route mocking).
- */
+import type { APIRequestContext, APIResponse, Page } from '@playwright/test'
 
 let dbClient: Client | null = null
 
@@ -42,6 +33,20 @@ export interface TestUser {
 
 const usedEmails = new Set<string>()
 
+async function postAuthWithRetry(
+  request: APIRequestContext,
+  url: string,
+  data: Record<string, unknown>,
+  headers?: Record<string, string>,
+): Promise<APIResponse> {
+  for (let attempt = 0; ; attempt++) {
+    const response = await request.post(url, { data, headers })
+    if (response.status() !== 429 || attempt >= 2) return response
+    const retryAfter = Number(response.headers()['retry-after'] ?? '5')
+    await new Promise(resolve => setTimeout(resolve, (retryAfter + 1) * 1000))
+  }
+}
+
 /** Creates a unique verified user via the real signup + signin APIs. */
 export async function createTestUser(request: APIRequestContext): Promise<TestUser> {
   const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`
@@ -55,15 +60,12 @@ export async function createTestUser(request: APIRequestContext): Promise<TestUs
   }
   usedEmails.add(user.email)
 
-  // 1. Sign up through the real Better Auth endpoint
-  const signUp = await request.post('/api/auth/sign-up/email', {
-    data: {
-      name: `${user.firstName} ${user.lastName}`,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-      password: user.password,
-    },
+  const signUp = await postAuthWithRetry(request, '/api/auth/sign-up/email', {
+    name: `${user.firstName} ${user.lastName}`,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    email: user.email,
+    password: user.password,
   })
   if (!signUp.ok()) {
     throw new Error(`Signup failed (${signUp.status()}): ${await signUp.text()}`)
@@ -71,22 +73,18 @@ export async function createTestUser(request: APIRequestContext): Promise<TestUs
   const { user: created } = await signUp.json()
   user.id = created.id
 
-  // 2. Bypass email verification straight in the local dev database
   await getDb().execute({
     sql: 'UPDATE user SET email_verified = 1 WHERE id = ?',
     args: [user.id],
   })
 
-  // 3. Sign in and capture the session cookie
-  const signIn = await request.post('/api/auth/sign-in/email', {
-    data: { email: user.email, password: user.password },
-  })
+  const signIn = await postAuthWithRetry(request, '/api/auth/sign-in/email', { email: user.email, password: user.password })
   if (!signIn.ok()) {
     throw new Error(`Signin failed (${signIn.status()}): ${await signIn.text()}`)
   }
   const setCookie = signIn.headersArray().find(h => h.name.toLowerCase() === 'set-cookie')
   if (!setCookie) throw new Error('No session cookie returned from sign-in')
-  const raw = setCookie.value.split(';')[0] // better-auth.session_token=...
+  const raw = setCookie.value.split(';')[0]
   const eq = raw.indexOf('=')
   user.sessionCookie = { name: raw.slice(0, eq), value: raw.slice(eq + 1) }
 
@@ -104,10 +102,12 @@ export async function promoteToAdmin(request: APIRequestContext, user: TestUser)
   await getDb().execute({ sql: "UPDATE user SET role = 'admin' WHERE id = ?", args: [user.id] })
   // The request context already holds a session cookie, so better-auth's CSRF
   // guard requires an Origin on this second sign-in.
-  const signIn = await request.post('/api/auth/sign-in/email', {
-    headers: { origin: process.env.SCREENSHOT_BASE_URL ?? 'http://localhost:3000' },
-    data: { email: user.email, password: user.password },
-  })
+  const signIn = await postAuthWithRetry(
+    request,
+    '/api/auth/sign-in/email',
+    { email: user.email, password: user.password },
+    { origin: process.env.SCREENSHOT_BASE_URL ?? 'http://localhost:3000' },
+  )
   if (!signIn.ok()) throw new Error(`Admin re-signin failed (${signIn.status()}): ${await signIn.text()}`)
   const setCookie = signIn.headersArray().find(h => h.name.toLowerCase() === 'set-cookie')
   if (!setCookie) throw new Error('No session cookie returned from the admin sign-in')
@@ -124,6 +124,20 @@ export async function loginWith(page: Page, user: TestUser): Promise<void> {
     domain: 'localhost',
     path: '/',
   }])
+}
+
+/**
+ * Explicit per-request auth header for APIRequestContext calls.
+ *
+ * Playwright's APIRequestContext silently ignores a `cookies` option on
+ * individual requests (it is not in the request-options type), and the
+ * context's cookie jar can hold a *different* user's session after any later
+ * sign-in through the same context — same cookie name overwrites. Passing the
+ * cookie as a `cookie` header makes every call authenticate as the intended
+ * user regardless of jar state.
+ */
+export function authHeaders(user: TestUser): Record<string, string> {
+  return { cookie: `${user.sessionCookie.name}=${user.sessionCookie.value}` }
 }
 
 export interface TestBusiness {
@@ -348,17 +362,14 @@ export async function waitForHydration(page: Page): Promise<void> {
       useNuxtApp?: () => { isHydrating?: boolean }
       __NUXT_HYDRATED__?: boolean
     }
+    if (w.__NUXT_HYDRATED__ === true) return true
     try {
-      if (typeof w.useNuxtApp === 'function') {
-        return w.useNuxtApp().isHydrating === false
-      }
+      return typeof w.useNuxtApp === 'function' && w.useNuxtApp().isHydrating === false
     }
     catch {
-      // app not ready yet
+      return false
     }
-    return w.__NUXT_HYDRATED__ === true
   }, { timeout: 30000 }).catch(async () => {
-    // Fallback: give the SPA a moment if the flag isn't exposed
     await page.waitForTimeout(1500)
   })
 }

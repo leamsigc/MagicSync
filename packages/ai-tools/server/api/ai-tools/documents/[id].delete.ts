@@ -11,8 +11,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Document ID required' })
   }
 
-  await aiToolsFacade.deleteChunksByDocument(id)
-
   const result = await aiToolsFacade.deleteDocument(id, user.id)
 
   if (result.error) {

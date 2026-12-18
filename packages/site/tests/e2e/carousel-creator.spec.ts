@@ -1,18 +1,14 @@
 import { test, expect } from './fixtures'
+import type { Page } from '@playwright/test'
 import { blockHeavyAssets, waitForHydration } from './helpers/e2e-utils'
 
-/**
- * End-to-end tests for the Instagram Carousel Creator (/tools/carousel-creator).
- *
- * The page renders layer-based slides (no fabric canvas):
- *  - Stage: scaled live preview of the active slide (#carousel-stage)
- *  - Aside: layers panel, design tabs (templates/backdrops/frames/overlays/
- *    effects/patterns), layer style panel, brand & flow, slide rail, media,
- *    export (including Animate → video)
- *  - Action bar under the stage: download / save all / use in post
- */
+async function hideTutorialsButton(page: Page) {
+  const button = page.getByTestId('open-tutorials')
+  if (await button.count()) {
+    await button.evaluate((el) => { (el as HTMLElement).style.display = 'none' })
+  }
+}
 
-// 1x1 transparent PNG used to satisfy the wide-image picker in flow tests
 const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64',
@@ -23,8 +19,7 @@ test.describe('Instagram Carousel Creator', () => {
     await blockHeavyAssets(page)
     await page.goto('/tools/carousel-creator')
     await waitForHydration(page)
-    // Floating "Open tutorials" widget can overlap panel controls — hide it
-    await page.addStyleTag({ content: '.fixed.bottom-6.right-6.z-50 { display: none !important; }' })
+    await hideTutorialsButton(page)
     await expect(page.locator('#carousel-stage')).toBeVisible()
     await expect(page.getByTestId('slide-counter')).toHaveText('1/1')
   })
@@ -32,8 +27,7 @@ test.describe('Instagram Carousel Creator', () => {
   test('renders studio, stage, layers panel, design tabs and control bar', async ({ page }) => {
     await expect(page.getByRole('heading', { name: /carousel studio/i })).toBeVisible()
     await expect(page.getByTestId('layers-panel')).toBeVisible()
-    await expect(page.getByTestId('layer-list').locator('li')).toHaveCount(5) // bg + pattern + kicker + headline + body
-    await page.getByTestId('section-design-toggle').click()
+    await expect(page.getByTestId('layer-list').locator('li')).toHaveCount(5)
     await expect(page.getByTestId('design-tabs')).toBeVisible()
     await expect(page.getByTestId('design-templates')).toBeVisible()
     await expect(page.getByTestId('slide-template-layer-minimal-dots')).toHaveAttribute('data-active', 'true')
@@ -60,9 +54,8 @@ test.describe('Instagram Carousel Creator', () => {
     await expect(page.getByTestId('slide-counter')).toHaveText('2/3')
   })
 
-  test('clicking a text layer opens the editor and edits update the live stage', async ({ page }) => {
-    // Click the headline text layer on the stage → text editor modal
-    await page.locator('#carousel-stage [data-layer-id]').filter({ hasText: 'Less, but better' }).click()
+  test('double-clicking a text layer opens the editor and edits update the live stage', async ({ page }) => {
+    await page.locator('#carousel-stage [data-layer-id]').filter({ hasText: 'Less, but better' }).dblclick()
     await expect(page.getByTestId('layer-text-editor')).toBeVisible()
     await page.getByTestId('layer-text-editor').fill('Design faster than ever')
     await page.getByTestId('btn-save-layer-edit').click()
@@ -70,43 +63,36 @@ test.describe('Instagram Carousel Creator', () => {
   })
 
   test('template cards preview layouts and switching updates the stage', async ({ page }) => {
-    await page.getByTestId('section-design-toggle').click()
-    await expect(page.locator('[data-testid^="slide-template-"]')).toHaveCount(34)
+    await expect(page.locator('[data-testid^="slide-template-"]')).toHaveCount(40)
 
     await page.getByTestId('slide-template-quote').click()
     await page.getByTestId('btn-confirm-template').click()
     await expect(page.getByTestId('slide-template-quote')).toHaveAttribute('data-active', 'true')
     await expect(page.getByTestId('slide-template-layer-minimal-dots')).toHaveAttribute('data-active', 'false')
-    // Quote template renders a decorative ldquo mark
     await expect(page.locator('#carousel-stage')).toContainText('“')
   })
 
   test('selecting a layer exposes its styles and the design tabs add layers', async ({ page }) => {
-    // Click the headline text layer → editor modal opens; cancel it
-    await page.locator('#carousel-stage [data-layer-id]').filter({ hasText: 'Less, but better' }).click()
+    await page.locator('#carousel-stage [data-layer-id]').filter({ hasText: 'Less, but better' }).dblclick()
     await expect(page.getByTestId('layer-text-editor')).toBeVisible()
     await page.getByRole('button', { name: 'Cancel' }).click()
 
-    // Style panel now shows the selected layer's controls
     await expect(page.getByTestId('layer-style-panel')).toContainText('Position & size')
 
-    // Design tabs: pattern tab replaces the existing pattern layer
-    await page.getByTestId('section-design-toggle').click()
     await page.getByTestId('design-tab-bar').getByRole('tab', { name: /patterns/i }).click()
     await page.getByTestId('design-pattern-dots').click()
     await expect(page.locator('#carousel-stage [data-layer-id]')).toHaveCount(5)
 
-    // Frames tab adds a frame layer on top
     await page.getByTestId('design-tab-bar').getByRole('tab', { name: /frames/i }).click()
     await page.getByTestId('frame-neon').click()
     await expect(page.locator('#carousel-stage [data-layer-id]')).toHaveCount(6)
   })
 
   test('backdrop presets restyle the slide background', async ({ page }) => {
-    await page.getByTestId('section-design-toggle').click()
     await page.getByTestId('design-tab-bar').getByRole('tab', { name: /backdrops/i }).click()
     await page.getByTestId('backdrop-gradient-sunset').click()
-    await expect(page.locator('#carousel-stage')).toContainText('linear-gradient(135deg, #f97316 0%, #ec4899 100%)')
+    const stageHtml = await page.locator('#carousel-stage').innerHTML()
+    expect(stageHtml).toContain('linear-gradient(135deg, #f97316 0%, #ec4899 100%)')
   })
 
   test('from-image creates split slides', async ({ page }) => {
@@ -137,13 +123,12 @@ test.describe('Instagram Carousel Creator', () => {
     await page.getByTestId('flow-mode-plane').click()
     await expect(page.getByTestId('flow-mode-plane')).toHaveAttribute('data-active', 'true')
 
-    // Single slide: plane spans one frame
-    await expect(page.locator('#carousel-stage')).toContainText('linear-gradient(90deg')
+    let stageHtml = await page.locator('#carousel-stage').innerHTML()
+    expect(stageHtml).toContain('linear-gradient(90deg')
 
     await page.getByTestId('section-slides-toggle').click()
     await page.getByTestId('btn-add-slide').click()
-    // Slide 2 shows the offset window of the deck-wide plane (2 frames wide)
-    const stageHtml = await page.locator('#carousel-stage').innerHTML()
+    stageHtml = await page.locator('#carousel-stage').innerHTML()
     expect(stageHtml).toContain('width:2160px')
     expect(stageHtml).toContain('left:-1080px')
   })
@@ -156,22 +141,18 @@ test.describe('Instagram Carousel Creator', () => {
     await page.getByTestId('flow-mode-pan').click()
     await expect(page.getByTestId('flow-pan-count')).toBeVisible()
 
-    // No image yet — no pan layer anywhere
     await page.getByTestId('btn-prev-slide').click()
     await page.getByTestId('btn-prev-slide').click()
     await expect(page.getByTestId('slide-counter')).toHaveText('1/3')
     await expect(page.locator('#carousel-stage')).not.toContainText('object-fit:cover')
 
-    // Upload a wide shot; slides 2-3 become slices of the same image
     const fileInput = page.getByTestId('flow-panel').locator('input[type="file"]').first()
     await fileInput.setInputFiles({ name: 'wide-shot.png', mimeType: 'image/png', buffer: TINY_PNG })
     await page.getByTestId('btn-next-slide').click()
     await expect(page.locator('#carousel-stage img')).toHaveCount(1)
-    // Slide 2 holds the first slice of the 2-frame plane
     let stageHtml = await page.locator('#carousel-stage').innerHTML()
     expect(stageHtml).toContain('left:0px;width:2160px')
     await page.getByTestId('btn-next-slide').click()
-    // Slide 3 holds the second slice
     stageHtml = await page.locator('#carousel-stage').innerHTML()
     expect(stageHtml).toContain('left:-1080px;width:2160px')
   })
@@ -189,12 +170,10 @@ test.describe('Instagram Carousel Creator', () => {
     await page.keyboard.press('ArrowUp')
     await expect(rotate).toHaveAttribute('aria-valuenow', '10')
 
-    // Zoom dial drives the content scale effect
     await page.getByTestId('dial-zoom').focus()
     await page.keyboard.press('ArrowDown')
     await expect(page.getByTestId('dial-zoom')).toHaveAttribute('aria-valuenow', '95')
 
-    // Double-click resets to default
     await rotate.dblclick()
     await expect(rotate).toHaveAttribute('aria-valuenow', '0')
   })
@@ -214,7 +193,6 @@ test.describe('Instagram Carousel Creator', () => {
     expect(size).toBeTruthy()
     expect(size!.width).toBeCloseTo(size!.height!, 0)
 
-    // Frame preset popover switches back to portrait
     await page.getByTestId('bar-frame').click()
     await page.getByTestId('bar-frame-portrait').click()
     await expect(page.getByTestId('bar-aspect')).toHaveText('4:5')
@@ -255,7 +233,6 @@ test.describe('Instagram Carousel Creator', () => {
   })
 })
 
-/** Minimal valid WAV: 44-byte header + 1s of 8kHz mono PCM. */
 function makeWavBuffer(): Buffer {
   const sampleRate = 8000
   const numSamples = sampleRate
@@ -285,7 +262,7 @@ test.describe('Animate modal - audio tracks', () => {
     await blockHeavyAssets(page)
     await page.goto('/tools/carousel-creator')
     await waitForHydration(page)
-    await page.addStyleTag({ content: '.fixed.bottom-6.right-6.z-50 { display: none !important; }' })
+    await hideTutorialsButton(page)
     await expect(page.locator('#carousel-stage')).toBeVisible()
     await page.getByTestId('section-export-toggle').click()
     await page.getByTestId('btn-animate').click()

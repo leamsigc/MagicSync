@@ -8,7 +8,6 @@ test.describe('Retrieval API', () => {
   })
 
   test('should return retrieval results with query embedding', async ({ authPage: page }) => {
-    // Mock the retrieve endpoint
     await page.route('**/api/ai-tools/retrieve', async (route) => {
       await route.fulfill({
         status: 200,
@@ -31,7 +30,6 @@ test.describe('Retrieval API', () => {
       })
     })
 
-    // Use page.evaluate to call the API directly
     const response = await page.evaluate(async () => {
       const res = await fetch('/api/ai-tools/retrieve', {
         method: 'POST',
@@ -262,6 +260,11 @@ test.describe('Chat Threads API', () => {
 })
 
 test.describe('Ingestion SSE', () => {
+  // A relative fetch needs a real document URL, not about:blank.
+  test.beforeEach(async ({ authPage: page }) => {
+    await page.goto('/')
+  })
+
   test('should stream ingestion status events', async ({ authPage: page }) => {
     await page.route('**/api/ai-tools/documents/doc-1/ingest', async (route) => {
       const sseBody = [

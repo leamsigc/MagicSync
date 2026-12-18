@@ -564,6 +564,7 @@ function navigateAndStart(tutorial: Tutorial) {
         class="w-12 h-12 rounded-full shadow-lg shadow-primary/25 hover:shadow-primary/40 hover:scale-105 transition-all duration-200"
         @click="openTutorialModal"
         aria-label="Open tutorials"
+        data-testid="open-tutorials"
       >
         <UIcon name="i-heroicons-question-mark-circle-16-solid" class="w-6 h-6" />
       </UButton>

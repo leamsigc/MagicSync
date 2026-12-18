@@ -2,12 +2,10 @@ import { defineNuxtConfig } from 'nuxt/config'
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-09-07',
+  nitroLegacy: true,
   experimental: {
-    viteEnvironmentApi: true,
+    nitroAutoImports: true,
     typescriptPlugin: true
-  },
-  future: {
-    compatibilityVersion: 5
   },
   $meta: {
     name: 'BaseShared',

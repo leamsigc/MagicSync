@@ -23,6 +23,8 @@ registerContentCapabilities()
 
 const BusinessBodySchema = z.object({ businessId: z.string().min(1) }).passthrough()
 
+const CONTEXT_FREE_CAPABILITIES = new Set(['content.update', 'content.move', 'content.delete'])
+
 export async function runContentApi<Output>(event: H3Event, capabilityId: string): Promise<Output> {
   const user = await checkUserIsLogin(event)
   const body = BusinessBodySchema.parse(await readBody(event))
@@ -31,7 +33,7 @@ export async function runContentApi<Output>(event: H3Event, capabilityId: string
     throw createError({ statusCode: accessErrorStatus(access.code), statusMessage: access.error })
   }
   const context = await buildCapabilityRunContext(user.id, body.businessId, {
-    useBusinessContext: true,
+    useBusinessContext: !CONTEXT_FREE_CAPABILITIES.has(capabilityId),
     event,
     log: useLogger(event),
     capability: capabilityId,

@@ -1,11 +1,6 @@
-/**
- * Facebook Live helpers.
- *
- * Creating a live video on a Page returns the RTMPS stream URL (which embeds
- * the stream key) and the live video id used later to read the comments.
- * Docs: POST /{page-id}/live_videos and GET /{live-video-id}/comments.
- */
-const GRAPH_VERSION = process.env.MAGICSYNC_GRAPH_VERSION || 'v25.0'
+import { GRAPH_API_VERSION } from '#layers/BaseShared/shared/platformConstants'
+
+const GRAPH_VERSION = process.env.MAGICSYNC_GRAPH_VERSION || GRAPH_API_VERSION
 const GRAPH_BASE = 'https://graph.facebook.com'
 
 export interface FacebookLiveVideoResult {
@@ -36,6 +31,10 @@ export function extractStreamKey(streamUrl: string): string {
   }
 }
 
+function resolveSecureRtmpUrl(payload: { secure_stream_url?: string; stream_url?: string }): string {
+  return payload.secure_stream_url ?? payload.stream_url ?? ''
+}
+
 export async function createFacebookLiveVideo(input: {
   accessToken: string
   pageId: string
@@ -51,7 +50,7 @@ export async function createFacebookLiveVideo(input: {
 
   const response = await fetch(
     `${GRAPH_BASE}/${GRAPH_VERSION}/${encodeURIComponent(input.pageId)}/live_videos`,
-    { method: 'POST', body }
+    { method: 'POST', body, signal: AbortSignal.timeout(15_000) }
   )
   const payload = await response.json().catch(() => ({})) as {
     id?: string
@@ -67,7 +66,7 @@ export async function createFacebookLiveVideo(input: {
     })
   }
 
-  const secure = payload.secure_stream_url ?? payload.stream_url ?? ''
+  const secure = resolveSecureRtmpUrl(payload)
   const streamKey = extractStreamKey(secure)
   if (!payload.id || !streamKey) {
     throw createError({
@@ -100,13 +99,14 @@ export async function fetchFacebookLiveComments(input: {
   if (input.since) params.set('since', input.since)
 
   const response = await fetch(
-    `${GRAPH_BASE}/${GRAPH_VERSION}/${encodeURIComponent(input.liveVideoId)}/comments?${params.toString()}`
+    `${GRAPH_BASE}/${GRAPH_VERSION}/${encodeURIComponent(input.liveVideoId)}/comments?${params.toString()}`,
+    { signal: AbortSignal.timeout(15_000) }
   )
   const payload = await response.json().catch(() => ({})) as {
     data?: Array<{
       id: string
       message?: string
-      from?: { id?: string, name?: string }
+      from?: { id?: string; name?: string }
       created_time?: string
     }>
     error?: { message?: string }

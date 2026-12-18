@@ -114,11 +114,14 @@ http://localhost:3000`, and a chromium project. Do not add a second harness.
 
 ```bash
 pnpm --filter @local-monorepo/site exec playwright test \
-  verify-<feature>.spec.ts --reporter=list
+  verify-<feature>.spec.ts --reporter=list --workers=1
 ```
 
 > **Trap:** `pnpm --filter @local-monorepo/site test:e2e -- <file>` **ignores the
 > filename and runs the entire 413-test suite.** Use the `exec` form above.
+
+Keep `--workers=1` and wrap the command in the shared lock when other agents may
+be driving the same dev server — see the rate-limit trap under *Fixtures*.
 
 Specs must live under `packages/site/tests/e2e/` — the config's `testDir` finds
 nothing else.
@@ -136,6 +139,37 @@ Read it before writing anything.
 | `createTestAccount(userId, businessId)` | Inserts a connected-account row directly. |
 | `waitForHydration(page)` | Waits for Nuxt to hydrate. Without it, a click fired right after `goto` is **silently lost**. |
 | `blockHeavyAssets(page)` | Aborts HuggingFace/Unsplash asset fetches that some tools start on mount. |
+| `authHeaders(user)` | Returns `{ cookie: '<name>=<value>' }` for API calls. Pass it as an explicit `headers` option — the per-request `cookies` option is silently ignored (trap below). |
+
+### Auth-layer traps (learned the hard way, 2026-12-17)
+
+> **`APIRequestContext` silently ignores a per-request `cookies` option.**
+> `request.get(url, { cookies: [...] })` does not throw — the option is not part
+> of the request type, it is dropped, and the call falls back to the context's
+> cookie jar. If that jar holds another user (or none), every later assertion in
+> the spec is fiction. Pass the session as a header instead:
+> `authed.get(url, { headers: authHeaders(user) })`.
+
+> **One request context, one user.** Signing a second user in through the same
+> context overwrites `better-auth.session_token` — same cookie name — and every
+> later API call silently authenticates as the wrong user. Secondary sign-ins
+> (for example, proving the API path while the UI gate is asserted) must run in
+> a throwaway `playwright.request.newContext()` that is disposed afterwards.
+
+> **Raw `/api/auth` POSTs need Origin and Referer.** better-auth's CSRF check
+> 403s with `MISSING_OR_NULL_ORIGIN` on cookie-bearing POSTs without an Origin.
+> Probes and fixture scripts must send
+> `headers: { origin: BASE, referer: BASE + '/login' }`.
+
+> **Auth routes are rate limited (10 requests/min per IP) and the window is
+> shared machine-wide.** Every fixture user spends two of them (signup + sign-in),
+> so a neighbouring run's traffic reads as your 429. Serialize runs:
+> `flock /tmp/opencode/playwright.lock -c '… playwright test <file> --reporter=list --workers=1'`.
+
+> **Poll for database effects; never fixed-wait.** First-run flakes traced to
+> replication lag: a row or sign-in written a moment ago may not be visible on
+> the first read. Poll the read until it appears — a fixed `waitForTimeout` both
+> flakes and wastes minutes.
 
 A drive therefore starts like this:
 
@@ -171,7 +205,21 @@ Useful handles that exist today: `[data-testid="add-business-button"]`,
 Several pages still expose the older `[data-test]` form, so when a page looks
 handle-free, confirm which attribute it uses before concluding anything.
 
-Never click by coordinates, and never rely on DOM order.
+Never click by coordinates, and never rely on DOM order. And Playwright has
+**no `getByDisplayValue`**: assert an input's value with `getByLabel(...)` plus
+`toHaveValue(...)` — form fields are not body text, so `innerText` never sees them.
+
+`USelect` is a combobox button, not a native `<select>`: `selectOption` fails on
+it. Click the trigger and then pick
+`getByRole('option', { name: '…', exact: true })`. For toast assertions use an
+exact text match — `getByText` also matches the hidden aria-live announcer.
+
+**Media export/playback tools and CSP:** the site CSP blocks `fetch()` on
+`blob:`/`data:` URLs, so libraries that fetch their source (`modern-screenshot`,
+wavesurfer's `load(objectURL)`) silently fail in-app while working standalone.
+See `packages/doc/skills/csp-safe-media-export/SKILL.md` for the fix and the
+pixel-level export proof. Assert the downloaded file (magic bytes, full
+dimensions, image + text pixels), not just that a download event fired.
 
 ### Clicking a disabled control hangs the run
 
@@ -258,6 +306,22 @@ Both scripts are executable and their invocations are above.
 
 `doctor.sh` and `cleanup.sh` honour `VERIFY_BASE_URL`, `VERIFY_OWNER_FILE`, and
 `VERIFY_REPO_ROOT` for side instances.
+
+## When a drive fails
+
+Triage the failure to one side before editing anything:
+
+- **Product bug** — the app behaves wrongly for a real user (the keys dialog's
+  raw `90` expiry default 400ed every create). Fix the source, re-drive, and
+  record it in the feature file's Gotchas and in `features/README.md`.
+- **Harness bug** — the spec is wrong (a strict-mode violation, a wrong
+  response-shape assumption, an ignored request option). Fix the spec and add
+  the trap here or to the feature file so the next run does not hit it.
+- **Stale expectation** — the assertion was never true. `registry.spec.ts`
+  expected `>= 5` seeded specialists while `SPECIALIST_SESSION_PROFILES` has
+  had exactly four since its first commit. Before changing a constant, prove
+  the history with `git log -p` / `git diff` on the source of truth; a test
+  that never passed is not a regression.
 
 ## Feature map
 

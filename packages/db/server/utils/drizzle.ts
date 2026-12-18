@@ -2,7 +2,6 @@ import { createClient } from '@libsql/client'
 import { drizzle } from 'drizzle-orm/libsql'
 import { tursoConfig } from '../../config/turso.config'
 import * as schema from '#layers/BaseDB/db/schema'
-import consola from 'consola'
 
 export const tursoClient = createClient({
   url: tursoConfig.url,
@@ -10,7 +9,6 @@ export const tursoClient = createClient({
 })
 
 export const useDrizzle = () => {
-  consola.info('Connected to LibSQL', tursoConfig.url)
   return drizzle(tursoClient, { schema })
 }
 

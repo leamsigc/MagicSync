@@ -1,0 +1,114 @@
+{
+  "en": {
+    "invalidLink": "Invalid invitation link",
+    "genericError": "Failed to accept invitation",
+    "headings": {
+      "success": "Welcome to the Team!",
+      "signInRequired": "Sign In Required",
+      "error": "Invitation Error",
+      "accepting": "Accepting Invitation..."
+    },
+    "bodies": {
+      "checking": "Verifying your session...",
+      "accepting": "Adding you to the business..."
+    },
+    "success": {
+      "title": "Invitation Accepted!",
+      "body": "You now have full access to this business and all its accounts. Redirecting..."
+    },
+    "signIn": {
+      "title": "Sign in to accept your invitation",
+      "body": "You need to sign in or create an account before you can accept this invitation. Already have an account? Sign in below.",
+      "button": "Sign In",
+      "createAccount": "Create an Account"
+    },
+    "error": {
+      "title": "Unable to Accept Invitation",
+      "goHome": "Go Home"
+    }
+  },
+  "es": {
+    "invalidLink": "Enlace de invitación no válido",
+    "genericError": "No se pudo aceptar la invitación",
+    "headings": {
+      "success": "¡Bienvenido al equipo!",
+      "signInRequired": "Se requiere iniciar sesión",
+      "error": "Error de invitación",
+      "accepting": "Aceptando la invitación..."
+    },
+    "bodies": {
+      "checking": "Verificando tu sesión...",
+      "accepting": "Añadiéndote al negocio..."
+    },
+    "success": {
+      "title": "¡Invitación aceptada!",
+      "body": "Ya tienes acceso completo a este negocio y a todas sus cuentas. Redirigiendo..."
+    },
+    "signIn": {
+      "title": "Inicia sesión para aceptar tu invitación",
+      "body": "Necesitas iniciar sesión o crear una cuenta antes de poder aceptar esta invitación. ¿Ya tienes una cuenta? Inicia sesión abajo.",
+      "button": "Iniciar sesión",
+      "createAccount": "Crear una cuenta"
+    },
+    "error": {
+      "title": "No se pudo aceptar la invitación",
+      "goHome": "Ir al inicio"
+    }
+  },
+  "de": {
+    "invalidLink": "Ungültiger Einladungslink",
+    "genericError": "Die Einladung konnte nicht angenommen werden",
+    "headings": {
+      "success": "Willkommen im Team!",
+      "signInRequired": "Anmeldung erforderlich",
+      "error": "Einladungsfehler",
+      "accepting": "Einladung wird angenommen..."
+    },
+    "bodies": {
+      "checking": "Deine Sitzung wird überprüft...",
+      "accepting": "Du wirst zum Unternehmen hinzugefügt..."
+    },
+    "success": {
+      "title": "Einladung angenommen!",
+      "body": "Du hast jetzt vollen Zugriff auf dieses Unternehmen und alle seine Konten. Weiterleitung..."
+    },
+    "signIn": {
+      "title": "Melde dich an, um deine Einladung anzunehmen",
+      "body": "Du musst dich anmelden oder ein Konto erstellen, bevor du diese Einladung annehmen kannst. Du hast bereits ein Konto? Melde dich unten an.",
+      "button": "Anmelden",
+      "createAccount": "Konto erstellen"
+    },
+    "error": {
+      "title": "Einladung konnte nicht angenommen werden",
+      "goHome": "Zur Startseite"
+    }
+  },
+  "fr": {
+    "invalidLink": "Lien d'invitation invalide",
+    "genericError": "Impossible d'accepter l'invitation",
+    "headings": {
+      "success": "Bienvenue dans l'équipe !",
+      "signInRequired": "Connexion requise",
+      "error": "Erreur d'invitation",
+      "accepting": "Acceptation de l'invitation..."
+    },
+    "bodies": {
+      "checking": "Vérification de votre session...",
+      "accepting": "Ajout à l'entreprise..."
+    },
+    "success": {
+      "title": "Invitation acceptée !",
+      "body": "Vous avez désormais un accès complet à cette entreprise et à tous ses comptes. Redirection..."
+    },
+    "signIn": {
+      "title": "Connectez-vous pour accepter votre invitation",
+      "body": "Vous devez vous connecter ou créer un compte avant d'accepter cette invitation. Vous avez déjà un compte ? Connectez-vous ci-dessous.",
+      "button": "Se connecter",
+      "createAccount": "Créer un compte"
+    },
+    "error": {
+      "title": "Impossible d'accepter l'invitation",
+      "goHome": "Retour à l'accueil"
+    }
+  }
+}

@@ -123,7 +123,12 @@ export class AiToolsFacadeService {
   }
 
   async deleteDocument(id: string, userId: string): Promise<ServiceResponse<Document>> {
-    return documentService.delete(id, userId)
+    const result = await documentService.delete(id, userId)
+    if (result.error) {
+      return result
+    }
+    await chunkService.deleteByDocument(id)
+    return result
   }
 
   async updateDocumentStatus(id: string, userId: string, status: Document['status'], errorMessage?: string): Promise<ServiceResponse<Document>> {
@@ -160,10 +165,6 @@ export class AiToolsFacadeService {
 
   async deleteChunksByIds(ids: string[]): Promise<ServiceResponse<number>> {
     return chunkService.deleteByIds(ids)
-  }
-
-  async deleteChunksByDocument(documentId: string): Promise<ServiceResponse<number>> {
-    return chunkService.deleteByDocument(documentId)
   }
 
   async searchChunks(userId: string, embedding: number[], limit: number, filters?: { documentId?: string; metadataKey?: string; metadataValue?: string }): Promise<ServiceResponse<Array<{ content: string; documentId: string; similarity: number; metadata: Record<string, unknown> | null }>>> {

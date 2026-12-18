@@ -1,11 +1,12 @@
 import { liveChatRelay } from '#layers/BaseLive/server/services/live-chat-relay.service'
 import { liveSessionService } from '#layers/BaseLive/server/services/live-session.service'
 import { requireLiveAuth } from '#layers/BaseLive/server/utils/live-auth'
+import { normalizeLivePlatformFilter } from '#layers/BaseLive/server/utils/platform'
 
 /**
  * Unified chat stream (SSE). Replays the recent history, then forwards new
- * normalized comments from every connected platform. `?platform=facebook`
- * filters to one platform.
+ * normalized comments from connected platforms. `?platform=facebook` filters to
+ * one platform; omit or pass `ALL` to aggregate every platform.
  */
 export default defineEventHandler(async (event) => {
   const auth = await requireLiveAuth(event)
@@ -13,8 +14,7 @@ export default defineEventHandler(async (event) => {
   if (!id) throw createError({ statusCode: 400, statusMessage: 'Session id is required' })
 
   const session = await liveSessionService.get(auth, id, event)
-  const platformQuery = getQuery(event).platform
-  const platform = typeof platformQuery === 'string' && platformQuery.length > 0 ? platformQuery : undefined
+  const platform = normalizeLivePlatformFilter(getQuery(event).platform)
 
   if (session.status === 'live') {
     await liveChatRelay.start(id)

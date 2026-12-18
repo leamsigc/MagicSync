@@ -5,6 +5,7 @@ import { socialMediaAccountService } from '#layers/BaseDB/server/services/social
 import { usesPageToken, renewRowToken } from '#layers/BaseDB/server/services/TokenRefresh.service';
 import type { PostWithAllData } from '#layers/BaseDB/db/posts/posts';
 import { platformConfigurations, type PlatformConfig } from '#layers/BaseShared/shared/platformConstants';
+import { safeFetch } from '#layers/BaseShared/server/utils/ssrf';
 
 
 const baseUrl = process.env.NUXT_BASE_URL
@@ -12,45 +13,32 @@ export const getPublicUrlForAsset = (assetUrl: string) => {
 
   return `${baseUrl}${assetUrl.replace('/api/v1/assets/serve/', '/assets/public/')}`
 }
+const MAX_PROFILE_IMAGE_BYTES = 10 * 1024 * 1024
+
 export const fetchedImageBase64 = async (url: string) => {
-  // Request the image then save to base64 in the server
-  const response = await fetch(url)
-  const buffer = await response.arrayBuffer()
-  const base64 = Buffer.from(buffer).toString('base64')
+  const result = await safeFetch(url, { maxBytes: MAX_PROFILE_IMAGE_BYTES })
+  if (result.status < 200 || result.status >= 300) return ''
+  const base64 = result.body.toString('base64')
 
   return `data:image/jpeg;base64,${base64}`;
 }
 
-/**
- * Reduces an image from a given URL to a given maximum size (in KB)
- * by prioritizing compression over resizing to minimize quality loss.
- *
- * @param {string} url The URL of the image to reduce
- * @param {number} [maxSizeKB=976] //976kb is approximately 0.95MB
- *
- * @returns {Promise<{width: number, height: number, buffer: Buffer}>}
- * A promise that resolves with an object containing the reduced image's width, height, and buffer.
- */
-export async function reduceImageBySize(url: string, maxSizeKB = 976) {
+export async function reduceImageBySize(filePath: string, maxSizeKB = 976) {
   try {
-    // Fetch the image from the URL
-    const fileContent = await fs.readFile(url)
+    const fileContent = await fs.readFile(filePath)
 
     let imageBuffer = Buffer.from(fileContent);
 
-    // Use sharp to get the metadata of the image
     const metadata = await sharp(imageBuffer).metadata();
     let width = metadata.width!;
     let height = metadata.height!;
     const format = metadata.format;
 
-    // First attempt: Optimize/compress without resizing
     let optimizedBuffer = await optimizeImage(imageBuffer, format, maxSizeKB);
     if (optimizedBuffer.length / 1024 <= maxSizeKB) {
       return { width, height, buffer: optimizedBuffer };
     }
 
-    // Second attempt: Progressive compression with quality reduction
     const qualityLevels = [90, 80, 70, 60, 50];
     for (const quality of qualityLevels) {
       optimizedBuffer = await compressImage(imageBuffer, format, quality);
@@ -59,18 +47,17 @@ export async function reduceImageBySize(url: string, maxSizeKB = 976) {
       }
     }
 
-    // Last resort: Resize with minimal quality loss
     let currentBuffer = optimizedBuffer;
     while (currentBuffer.length / 1024 > maxSizeKB && width > 100 && height > 100) {
-      width = Math.floor(width * 0.95); // Reduce dimensions by 5% for finer control
+      width = Math.floor(width * 0.95);
       height = Math.floor(height * 0.95);
 
       currentBuffer = await sharp(currentBuffer)
         .resize({ width, height, withoutEnlargement: true })
-        .jpeg({ quality: 85 }) // Maintain reasonable quality even when resizing
+        .jpeg({ quality: 85 })
         .toBuffer();
 
-      if (width < 100 || height < 100) break; // Prevent overly small dimensions
+      if (width < 100 || height < 100) break;
     }
 
     return { width, height, buffer: currentBuffer };
@@ -80,10 +67,6 @@ export async function reduceImageBySize(url: string, maxSizeKB = 976) {
   }
 }
 
-/**
- * Optimizes image using format-specific lossless or minimal-loss techniques
- * Prioritizes JPEG and PNG for maximum social media compatibility
- */
 export async function optimizeImage(buffer: Buffer, format: string | undefined, maxSizeKB: number): Promise<Buffer> {
   const sharpInstance = sharp(buffer);
 
@@ -98,27 +81,20 @@ export async function optimizeImage(buffer: Buffer, format: string | undefined, 
         .png({ compressionLevel: 9, palette: true })
         .toBuffer();
     case 'webp':
-      // Convert WebP to JPEG for better compatibility
       return await sharpInstance
         .jpeg({ quality: 95, progressive: true, mozjpeg: true })
         .toBuffer();
     case 'gif':
-      // Convert GIF to PNG to preserve any transparency
       return await sharpInstance
         .png({ compressionLevel: 9 })
         .toBuffer();
     default:
-      // For other formats, convert to JPEG (most compatible)
       return await sharpInstance
         .jpeg({ quality: 95, progressive: true, mozjpeg: true })
         .toBuffer();
   }
 }
 
-/**
- * Compresses image with specified quality level
- * Maintains format compatibility for social media platforms
- */
 export async function compressImage(buffer: Buffer, format: string | undefined, quality: number): Promise<Buffer> {
   const sharpInstance = sharp(buffer);
 
@@ -129,22 +105,18 @@ export async function compressImage(buffer: Buffer, format: string | undefined, 
         .jpeg({ quality, progressive: true, mozjpeg: true })
         .toBuffer();
     case 'png':
-      // PNG doesn't support quality, use higher compression instead
       return await sharpInstance
         .png({ compressionLevel: Math.min(9, Math.max(1, Math.floor(quality / 10))) })
         .toBuffer();
     case 'webp':
-      // Convert WebP to JPEG for compression
       return await sharpInstance
         .jpeg({ quality, progressive: true, mozjpeg: true })
         .toBuffer();
     case 'gif':
-      // Convert GIF to compressed PNG
       return await sharpInstance
         .png({ compressionLevel: Math.min(9, Math.max(1, Math.floor(quality / 10))) })
         .toBuffer();
     default:
-      // Convert other formats to JPEG
       return await sharpInstance
         .jpeg({ quality, progressive: true, mozjpeg: true })
         .toBuffer();
@@ -169,11 +141,6 @@ const platformProviderMap: Record<string, string> = {
   dribbble: 'dribbble',
 }
 
-/**
- * True when a `social_media_accounts.tokenExpiresAt` is in the past (or within
- * 5 minutes). Mirrors `socialMediaAccountService.isTokenExpired`, which reads
- * the Better Auth row's `accessTokenExpiresAt` — a different column.
- */
 function isRowTokenExpired(expiresAt?: Date | number | null): boolean {
   if (!expiresAt) return false
   const ms = typeof expiresAt === 'number'
@@ -226,12 +193,6 @@ async function persistRefreshedToken(token: string, row: {
   }
 }
 
-/**
- * Resolve the Better Auth row that can mint a fresh token for a platform post:
- * the provider's own row first, then the fallback provider's row (see
- * providerRefreshFallbacks). `providerId` follows the row that was found, so
- * the request is attributed to the provider that actually issued the token.
- */
 async function resolveRefreshProvider(userId: string, platform: string, providerId: string) {
   const own = await socialMediaAccountService.findBetterAuthAccountForRefresh(userId, providerId)
   if (own.success && own.data) return { account: own.data, providerId }
@@ -243,11 +204,6 @@ async function resolveRefreshProvider(userId: string, platform: string, provider
   return { account: fallback.success ? fallback.data : null, providerId: fallbackProvider }
 }
 
-/**
- * Refreshes social media tokens for the platforms that have expiring tokens,
- * using Better Auth's internal token refresh. Attempts refresh for all platforms
- * that have an associated Better Auth provider mapping.
- */
 export const ScheduleRefreshSocialMediaTokens = async (fullPost: PostWithAllData, userId: string, headers: HeadersInit) => {
   const needsRefresh = fullPost.platformPosts.filter((platformPost) => {
     const providerId = platformProviderMap[platformPost.platformPostId || '']
@@ -261,22 +217,13 @@ export const ScheduleRefreshSocialMediaTokens = async (fullPost: PostWithAllData
     const providerId = platformProviderMap[platform]
     const socialMediaAccount = await socialMediaAccountService.getActualAccountByAccountId(platformPost.socialAccountId);
     if (!providerId) return
-    // Resolve the Better Auth row: its row id is the only identifier
-    // /get-access-token accepts (provider account id / channel id never match).
     const { account, providerId: refreshProviderId } = await resolveRefreshProvider(userId, platform, providerId)
 
     log.info({ message: 'Single account found', providerId: refreshProviderId })
     if (!account) return
 
-
-    // Refresh when EITHER the Better Auth row OR our social row looks expired.
-    // The row's accessToken is what actually publishes; the Better Auth row can
-    // report "not expired" — or have no expiry stored at all — while the row's
-    // token is already dead. That mismatch surfaced as "token not valid" with no
-    // refresh attempt, forcing a manual reconnect.
     const expired = socialMediaAccountService.isTokenExpired(account)
       || isRowTokenExpired(socialMediaAccount?.tokenExpiresAt)
-    // SAFE: never log token material — ids + expiry only (account holds accessToken).
     log.info({ message: 'Token expired', accountId: account.id, providerId: refreshProviderId, expired })
     if (!expired) return
 
@@ -286,7 +233,6 @@ export const ScheduleRefreshSocialMediaTokens = async (fullPost: PostWithAllData
       accountId: account.id,
     });
 
-    // SAFE: never log token material — presence only.
     log.info({ message: 'Token data refreshed', hasAccessToken: !!tokenData?.accessToken })
 
     if (tokenData?.accessToken) {

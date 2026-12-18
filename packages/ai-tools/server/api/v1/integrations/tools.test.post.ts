@@ -4,6 +4,7 @@ import { toolBackendsService } from '#layers/BaseDB/server/services/tool-backend
 import { callPythonBackend } from '#layers/BaseAgent/server/utils/python-tools'
 import { createScrapegraphClient } from '#layers/BaseAgent/server/utils/scrapegraph'
 import { searchLangSearch } from '#layers/BaseAgent/server/utils/langsearch'
+import { validateLlmBaseUrl } from '#layers/BaseDB/server/utils/llm-base-url'
 
 const TestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('scrapegraph'), apiKey: z.string().max(512).optional() }),
@@ -14,16 +15,6 @@ const TestSchema = z.discriminatedUnion('kind', [
     token: z.string().max(512).optional(),
   }),
 ])
-
-function isPublicHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value)
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
-  }
-  catch {
-    return false
-  }
-}
 
 export default defineEventHandler(async (event) => {
   const user = await checkUserIsLogin(event)
@@ -53,7 +44,8 @@ export default defineEventHandler(async (event) => {
 
   const url = (body.url?.trim() || stored.data?.pythonBackendUrl || '').replace(/\/+$/, '')
   if (!url) throw createError({ statusCode: 400, statusMessage: 'No Python backend URL configured' })
-  if (!isPublicHttpUrl(url)) throw createError({ statusCode: 400, statusMessage: 'Python backend URL must be http(s)' })
+  const urlError = await validateLlmBaseUrl('python', url)
+  if (urlError) throw createError({ statusCode: 400, statusMessage: urlError })
   const token = body.token?.trim() || stored.data?.pythonBackendToken || null
 
   const startedAt = Date.now()

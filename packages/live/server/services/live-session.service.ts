@@ -12,7 +12,10 @@ import {
 import { decryptKey } from '#layers/BaseAuth/server/utils/AuthHelpers'
 import { encryptSecret } from '#layers/BaseDB/server/utils/publish-crypto'
 import { resolveBusinessId, type LiveAuthContext } from '../utils/live-auth'
+import { isSupportedRelayPlatform } from '../utils/platform'
 import { createFacebookLiveVideo } from './facebook-live.service'
+import { createYouTubeLiveVideo } from './youtube-live.service'
+import { createTikTokLiveVideo } from './tiktok-live.service'
 import { liveChatRelay } from './live-chat-relay.service'
 
 export type LivePlatform = 'facebook' | 'youtube' | 'instagram' | 'tiktok' | 'custom'
@@ -33,6 +36,16 @@ export interface AddDestinationInput {
   description?: string
 }
 
+interface ResolvedDestination {
+  rtmpUrl: string
+  streamKey: string
+  liveVideoId: string | null
+  accountName: string | null
+  socialAccountId: string | null
+}
+
+type LiveSessionRow = typeof liveSessions.$inferSelect
+
 async function assertBusinessAccess(auth: LiveAuthContext, businessId: string, event?: H3Event) {
   if (auth.businessId && auth.businessId !== businessId) {
     throw createError({ statusCode: 403, statusMessage: 'API key is not scoped to this business' })
@@ -51,7 +64,85 @@ async function loadSession(id: string) {
   return session
 }
 
-/** Never expose the encrypted stream key through the API. */
+async function loadConnectedAccount(session: LiveSessionRow, platform: 'facebook' | 'youtube' | 'tiktok', socialAccountId: string | undefined) {
+  if (!socialAccountId) {
+    throw createError({ statusCode: 400, statusMessage: `socialAccountId is required for ${platform}` })
+  }
+  const db = useDrizzle()
+  const account = await db
+    .select()
+    .from(socialMediaAccounts)
+    .where(and(
+      eq(socialMediaAccounts.id, socialAccountId),
+      eq(socialMediaAccounts.businessId, session.businessId),
+      eq(socialMediaAccounts.platform, platform)
+    ))
+    .get()
+  if (!account) {
+    throw createError({ statusCode: 404, statusMessage: `${platform} account not connected for this business` })
+  }
+  const token = await decryptKey(account.accessTokenEncrypted || account.accessToken)
+  if (!token) {
+    throw createError({ statusCode: 409, statusMessage: `${platform} token unavailable; reconnect the account` })
+  }
+  return { account, token }
+}
+
+async function resolveFacebookDestination(session: LiveSessionRow, input: AddDestinationInput): Promise<ResolvedDestination> {
+  const { account, token } = await loadConnectedAccount(session, 'facebook', input.socialAccountId)
+  const live = await createFacebookLiveVideo({
+    accessToken: token,
+    pageId: account.accountId,
+    title: input.title || session.title,
+    description: input.description
+  })
+  return { rtmpUrl: live.rtmpUrl, streamKey: live.streamKey, liveVideoId: live.liveVideoId, accountName: account.accountName, socialAccountId: account.id }
+}
+
+async function resolveYouTubeDestination(session: LiveSessionRow, input: AddDestinationInput): Promise<ResolvedDestination> {
+  const { account, token } = await loadConnectedAccount(session, 'youtube', input.socialAccountId)
+  const live = await createYouTubeLiveVideo({
+    accessToken: token,
+    title: input.title || session.title,
+    description: input.description
+  })
+  return { rtmpUrl: live.rtmpUrl, streamKey: live.streamKey, liveVideoId: live.liveVideoId, accountName: account.accountName, socialAccountId: account.id }
+}
+
+async function resolveTikTokDestination(session: LiveSessionRow, input: AddDestinationInput): Promise<ResolvedDestination> {
+  const { account, token } = await loadConnectedAccount(session, 'tiktok', input.socialAccountId)
+  const live = await createTikTokLiveVideo({
+    accessToken: token,
+    title: input.title || session.title,
+    description: input.description
+  })
+  return { rtmpUrl: live.rtmpUrl, streamKey: live.streamKey, liveVideoId: live.liveVideoId, accountName: account.accountName, socialAccountId: account.id }
+}
+
+function resolveCustomDestination(input: AddDestinationInput): ResolvedDestination {
+  const rtmpUrl = typeof input.rtmpUrl === 'string' ? input.rtmpUrl.trim() : ''
+  const streamKey = typeof input.streamKey === 'string' ? input.streamKey.trim() : ''
+  if (!rtmpUrl || !streamKey) {
+    throw createError({ statusCode: 400, statusMessage: 'rtmpUrl and streamKey are required for a custom destination' })
+  }
+  const accountName = typeof input.accountName === 'string' ? input.accountName.trim() : ''
+  return { rtmpUrl, streamKey, liveVideoId: null, accountName: accountName || null, socialAccountId: null }
+}
+
+async function resolveDestinationInput(session: LiveSessionRow, input: AddDestinationInput): Promise<ResolvedDestination> {
+  if (input.platform === 'facebook') return resolveFacebookDestination(session, input)
+  if (input.platform === 'youtube') return resolveYouTubeDestination(session, input)
+  if (input.platform === 'tiktok') return resolveTikTokDestination(session, input)
+  if (input.platform === 'custom') return resolveCustomDestination(input)
+  throw createError({ statusCode: 501, statusMessage: `${input.platform} live video creation is not implemented yet; use a custom RTMPS destination` })
+}
+
+function assertSessionNotEnded(session: LiveSessionRow): void {
+  if (session.status === 'ended') {
+    throw createError({ statusCode: 409, statusMessage: 'Cannot add a destination to an ended session' })
+  }
+}
+
 export function sanitizeDestination(row: typeof liveDestinations.$inferSelect) {
   const { streamKeyEncrypted: _secret, ...safe } = row
   return safe
@@ -64,11 +155,12 @@ export const liveSessionService = {
     const db = useDrizzle()
     const id = crypto.randomUUID()
     const now = new Date()
+    const title = typeof input.title === 'string' ? input.title.trim() : ''
     await db.insert(liveSessions).values({
       id,
       businessId,
       userId: auth.userId,
-      title: (input.title ?? '').trim() || 'Live production',
+      title: title || 'Live production',
       status: 'created',
       metadata: input.metadata ? JSON.stringify(input.metadata) : null,
       createdAt: now,
@@ -148,87 +240,37 @@ export const liveSessionService = {
     const db = useDrizzle()
     const session = await loadSession(sessionId)
     await assertBusinessAccess(auth, session.businessId, event)
+    assertSessionNotEnded(session)
 
-    const now = new Date()
-    const id = crypto.randomUUID()
-
-    let rtmpUrl = input.rtmpUrl?.trim() ?? ''
-    let streamKey = input.streamKey?.trim() ?? ''
-    let liveVideoId: string | null = null
-    let accountName = input.accountName?.trim() || null
-    let socialAccountId: string | null = null
-
-    if (input.platform === 'facebook') {
-      if (!input.socialAccountId) {
-        throw createError({ statusCode: 400, statusMessage: 'socialAccountId is required for Facebook' })
-      }
-      const account = await db
-        .select()
-        .from(socialMediaAccounts)
-        .where(and(
-          eq(socialMediaAccounts.id, input.socialAccountId),
-          eq(socialMediaAccounts.businessId, session.businessId),
-          eq(socialMediaAccounts.platform, 'facebook')
-        ))
-        .get()
-      if (!account) {
-        throw createError({ statusCode: 404, statusMessage: 'Facebook account not connected for this business' })
-      }
-      const token = await decryptKey(account.accessTokenEncrypted || account.accessToken)
-      if (!token) {
-        throw createError({ statusCode: 409, statusMessage: 'Facebook token unavailable; reconnect the account' })
-      }
-      const live = await createFacebookLiveVideo({
-        accessToken: token,
-        pageId: account.accountId,
-        title: input.title || session.title,
-        description: input.description
-      })
-      rtmpUrl = live.rtmpUrl
-      streamKey = live.streamKey
-      liveVideoId = live.liveVideoId
-      accountName = account.accountName
-      socialAccountId = account.id
-    }
-    else if (input.platform === 'custom') {
-      if (!rtmpUrl || !streamKey) {
-        throw createError({ statusCode: 400, statusMessage: 'rtmpUrl and streamKey are required for a custom destination' })
-      }
-    }
-    else {
-      throw createError({
-        statusCode: 501,
-        statusMessage: `${input.platform} live video creation is not implemented yet; use a custom RTMPS destination`
-      })
-    }
-
-    if (!streamKey) {
+    const destination = await resolveDestinationInput(session, input)
+    if (!destination.streamKey) {
       throw createError({ statusCode: 400, statusMessage: 'A stream key is required' })
     }
 
+    const now = new Date()
+    const id = crypto.randomUUID()
     await db.insert(liveDestinations).values({
       id,
       sessionId,
       platform: input.platform,
-      socialAccountId,
-      accountName,
-      liveVideoId,
-      rtmpUrl,
-      streamKeyEncrypted: encryptSecret(streamKey),
+      socialAccountId: destination.socialAccountId,
+      accountName: destination.accountName,
+      liveVideoId: destination.liveVideoId,
+      rtmpUrl: destination.rtmpUrl,
+      streamKeyEncrypted: encryptSecret(destination.streamKey),
       status: 'ready',
       createdAt: now,
       updatedAt: now
     })
 
-    if (session.status === 'live' && input.platform === 'facebook') {
+    if (session.status === 'live' && isSupportedRelayPlatform(input.platform)) {
       await liveChatRelay.start(sessionId)
     }
 
     const row = await db.select().from(liveDestinations).where(eq(liveDestinations.id, id)).get()
     return {
       destination: row ? sanitizeDestination(row) : null,
-      // Returned once so the app can start publishing. Never persisted client-side in plain text.
-      ingest: { rtmpUrl, streamKey }
+      ingest: { rtmpUrl: destination.rtmpUrl, streamKey: destination.streamKey }
     }
   },
 
@@ -255,7 +297,8 @@ export const liveSessionService = {
       .select({ id: liveDestinations.id })
       .from(liveDestinations)
       .where(eq(liveDestinations.sessionId, sessionId))
-    if (remaining.length === 0) await liveChatRelay.stop(sessionId)
+    if (session.status === 'live') await liveChatRelay.refresh(sessionId)
+    else if (remaining.length === 0) await liveChatRelay.stop(sessionId)
     return { ok: true }
   }
 }

@@ -45,13 +45,13 @@ const { t } = useI18n()
 const toast = useToast()
 const open = ref(false)
 const approvalLoading = ref(false)
+const approvalDismissed = ref(false)
+watch(() => props.run?.approval?.stepId, () => {
+  approvalDismissed.value = false
+})
 
-// The carousel section renders the full deck UI; other sections (draft, board,
-// research) stay visible so a mixed turn never hides its own results.
 const sections = computed(() => groupSections(props.calls))
 const hasCarousel = computed(() => sections.value.some(section => section.kind === 'carousel'))
-// A run that produced something the owner must look at opens itself: a post
-// preview, a rendered design, or a schedule result. Raw JSON stays collapsed.
 const hasEmbeddedResult = computed(() => sections.value.some(section => {
   return section.kind === 'carousel' || section.kind === 'plan' || section.kind === 'image' || section.kind === 'draft' || section.kind === 'schedule'
 }))
@@ -142,10 +142,6 @@ function stepMarkClass(mark: string): string {
   return 'border-transparent text-muted'
 }
 
-/**
- * Complete the approval transition through the shared goal endpoint. The
- * server remains authoritative; the card only clears the footer after success.
- */
 async function handleApprovalAction(actionId: string, actionLabel: string): Promise<void> {
   if (!props.run || approvalLoading.value) return
   approvalLoading.value = true
@@ -154,7 +150,7 @@ async function handleApprovalAction(actionId: string, actionLabel: string): Prom
       method: 'POST',
       body: { approved: actionId === 'approve' },
     })
-    props.run.approval = null
+    approvalDismissed.value = true
     toast.add({ title: t('runCard.approvalNoted', { action: actionLabel || actionId }), icon: 'i-heroicons-check-circle', color: 'success' })
   }
   catch (error: unknown) {
@@ -250,7 +246,7 @@ async function handleApprovalAction(actionId: string, actionLabel: string): Prom
       </UButton>
     </div>
 
-    <div v-if="run?.approval" data-testid="run-approval" class="flex flex-wrap items-center justify-between gap-2 border-t border-default px-4 py-3">
+    <div v-if="run?.approval && !approvalDismissed" data-testid="run-approval" class="flex flex-wrap items-center justify-between gap-2 border-t border-default px-4 py-3">
       <p class="text-xs text-muted">{{ t('runCard.approvalTitle') }}</p>
       <div class="flex items-center gap-2">
         <UButton

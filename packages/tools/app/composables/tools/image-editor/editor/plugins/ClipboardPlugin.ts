@@ -10,11 +10,17 @@ export class ClipboardPlugin extends BaseFabricPlugin {
 
     override readonly exposedMethods = [
         'copy',
+        'cut',
         'paste',
         'clone'
     ];
 
     protected init() { }
+
+    private assignFreshId(obj: FabricObject) {
+        (obj as FabricObject & { id?: string }).id =
+            `layer-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
+    }
 
     async copy() {
         if (this.canvas) {
@@ -25,9 +31,19 @@ export class ClipboardPlugin extends BaseFabricPlugin {
         }
     }
 
+    async cut() {
+        await this.copy();
+        if (!this.canvas) return;
+        const activeObjects = this.canvas.getActiveObjects();
+        activeObjects.forEach(obj => this.canvas?.remove(obj));
+        this.canvas.discardActiveObject();
+        this.canvas.requestRenderAll();
+    }
+
     async paste() {
         if (this.canvas && this._clipboard) {
             const clonedObj = await this._clipboard.clone();
+            this.assignFreshId(clonedObj);
             this.canvas.discardActiveObject();
             clonedObj.set({
                 left: clonedObj.left! + 10,
@@ -40,6 +56,7 @@ export class ClipboardPlugin extends BaseFabricPlugin {
                 activeSelection.canvas = this.canvas;
                 // Use _objects property to iterate through selection objects
                 activeSelection._objects.forEach((obj: FabricObject<Partial<FabricObjectProps>, SerializedObjectProps, ObjectEvents>) => {
+                    this.assignFreshId(obj);
                     this.canvas?.add(obj);
                 });
                 activeSelection.setCoords();
@@ -60,6 +77,7 @@ export class ClipboardPlugin extends BaseFabricPlugin {
             const activeObject = this.canvas.getActiveObject();
             if (activeObject) {
                 const clonedObj = await activeObject.clone();
+                this.assignFreshId(clonedObj);
                 clonedObj.set({
                     left: clonedObj.left! + 10,
                     top: clonedObj.top! + 10,

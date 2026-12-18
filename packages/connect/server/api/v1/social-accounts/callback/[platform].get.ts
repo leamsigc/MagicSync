@@ -1,7 +1,7 @@
 import { socialMediaAccountService, type SocialMediaPlatform } from "#layers/BaseDB/server/services/social-media-account.service"
 import { checkUserIsLogin } from "#layers/BaseAuth/server/utils/AuthHelpers"
 
-const STATE_COOKIE_MAX_AGE = 60 * 10 // 10 minutes
+const STATE_COOKIE_MAX_AGE = 60 * 10
 
 
 export default defineEventHandler(async (event) => {
@@ -23,7 +23,6 @@ export default defineEventHandler(async (event) => {
     // link into an error redirect. When present, it must still validate.
     let businessId = query.businessId as string | undefined
     if (state) {
-      // Validate state format (must be base64url encoded JSON)
       let statePayload: { businessId: string; timestamp: number }
       try {
         const decodedState = Buffer.from(state, 'base64url').toString('utf-8')
@@ -36,7 +35,6 @@ export default defineEventHandler(async (event) => {
         })
       }
 
-      // Validate state payload structure
       if (!statePayload.businessId || typeof statePayload.businessId !== 'string') {
         log.error({ message: 'OAuth state missing valid businessId' })
         throw createError({
@@ -45,9 +43,8 @@ export default defineEventHandler(async (event) => {
         })
       }
 
-      // Validate state timestamp (prevent replay attacks - state valid for 10 minutes)
       const now = Date.now()
-      const stateAge = (now - statePayload.timestamp) / 1000 // in seconds
+      const stateAge = (now - statePayload.timestamp) / 1000
       if (stateAge > STATE_COOKIE_MAX_AGE || stateAge < -60) {
         log.error({ message: 'OAuth state has expired or is invalid', stateAge, maxAge: STATE_COOKIE_MAX_AGE })
         throw createError({
@@ -61,7 +58,6 @@ export default defineEventHandler(async (event) => {
 
     log.set({ businessId: businessId || null })
 
-    // Handle OAuth errors
     if (error) {
       log.error({ message: 'OAuth error during callback', platform, error })
       throw createError({
@@ -70,7 +66,6 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    // Get current user session
     const user = await checkUserIsLogin(event)
     log.set({ userId: user.id })
 
@@ -81,7 +76,6 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    // Define Better Auth supported platforms (native + Generic OAuth)
     const betterAuthPlatforms: SocialMediaPlatform[] = [
       'facebook', 'instagram', 'threads', 'google', 'googlemybusiness',
       'reddit', 'discord', 'linkedin', 'linkedin-page', 'twitter', 'youtube', 'tiktok', 'dribbble'
@@ -96,7 +90,7 @@ export default defineEventHandler(async (event) => {
 
     log.info({ message: 'OAuth callback successful', platform, userId: user.id })
 
-    sendRedirect(event, '/app/integrations')
+    return sendRedirect(event, '/app/integrations')
 
   } catch (error) {
     log.error({ message: 'Error handling OAuth callback', error })

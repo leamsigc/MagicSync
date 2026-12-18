@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lt, lte } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm'
 import dayjs from 'dayjs'
 import type { SocialMediaAccount } from '#layers/BaseDB/db/schema'
 import { accountMetrics, postMetrics, statsSyncState } from '#layers/BaseDB/db/schema'
@@ -99,7 +99,7 @@ export interface FreshnessEntry {
   lastError?: string
 }
 
-export function toEngagementRecord(row: typeof accountMetrics.$inferSelect): Record<string, number> {
+export function toEngagementRecord(row: { engagement?: unknown }): Record<string, number> {
   const engagement = row.engagement as Record<string, number> | null
   const merged: Record<string, number> = {}
   if (engagement && typeof engagement === 'object') {
@@ -169,16 +169,31 @@ export class AnalyticsService {
     if (options.startDate) conditions.push(gte(accountMetrics.snapshotDate, dayjs(options.startDate).format('YYYY-MM-DD')))
     if (options.endDate) conditions.push(lte(accountMetrics.snapshotDate, dayjs(options.endDate).format('YYYY-MM-DD')))
     if (filters.accountId) conditions.push(eq(accountMetrics.socialAccountId, filters.accountId))
-    const rows = await this.db.query.accountMetrics.findMany({
-      where: and(...conditions),
-      orderBy: desc(accountMetrics.snapshotDate),
-      limit: options.limit || 500,
-      offset: options.offset || 0,
-    })
+    const limit = options.limit ?? 500
+    const offset = options.offset ?? 0
+    // History needs only the chart fields. Selecting `raw_payload` pulled
+    // repeated base64 avatars with every row and pushed large accounts past
+    // libSQL's HTTP response limit (RESPONSE_TOO_LARGE -> dashboard 500).
+    const rows = await this.db
+      .select({
+        platform: accountMetrics.platform,
+        accountId: accountMetrics.socialAccountId,
+        collectedAt: accountMetrics.collectedAt,
+        followers: accountMetrics.followers,
+        following: accountMetrics.following,
+        posts: accountMetrics.posts,
+        engagement: accountMetrics.engagement,
+        username: sql<string | null>`json_extract(${accountMetrics.rawPayload}, '$.username')`,
+        picture: sql<string | null>`case when json_extract(${accountMetrics.rawPayload}, '$.picture') like 'data:%' then null else json_extract(${accountMetrics.rawPayload}, '$.picture') end`,
+      })
+      .from(accountMetrics)
+      .where(and(...conditions))
+      .orderBy(desc(accountMetrics.snapshotDate))
+      .limit(limit)
+      .offset(offset)
     const accountNameById = new Map(accounts.map(a => [a.id, a.accountName]))
     return rows.map((row) => {
-      const raw = (row.rawPayload as Record<string, unknown>) ?? {}
-      const engagement = toEngagementRecord(row)
+      const engagement = toEngagementRecord({ engagement: row.engagement })
       return {
         date: dayjs(row.collectedAt).format('YYYY-MM-DD'),
         collectedAt: row.collectedAt.toISOString(),
@@ -187,9 +202,9 @@ export class AnalyticsService {
         posts: row.posts ?? 0,
         totalEngagement: engagement.total ?? 0,
         platform: row.platform,
-        accountId: row.socialAccountId,
-        username: (raw.username as string) ?? accountNameById.get(row.socialAccountId) ?? '',
-        picture: raw.picture as string | undefined,
+        accountId: row.accountId,
+        username: row.username ?? accountNameById.get(row.accountId) ?? '',
+        picture: row.picture ?? undefined,
       }
     })
   }
@@ -330,7 +345,6 @@ export class AnalyticsService {
       limit: 2000,
       with: { post: true },
     })
-    // Latest snapshot per post, then bucket by publish hour (UTC)
     const latestByPost = new Map<string, typeof rows[number]>()
     for (const row of rows) {
       if (!row.post) continue
@@ -354,7 +368,6 @@ export class AnalyticsService {
     const slots: BestTimeSlot[] = Array.from(buckets.values())
       .map(b => ({ platform: b.platform, dayOfWeek: b.dayOfWeek, hour: b.hour, avgEngagement: Math.round((b.total / b.count) * 100) / 100, postCount: b.count }))
       .sort((a, b) => b.avgEngagement - a.avgEngagement)
-    // Top slots need at least 2 posts to avoid single-post outliers
     const topSlots = slots.filter(s => s.postCount >= 2).slice(0, 5)
     return { slots, topSlots, timezoneNote: 'UTC' }
   }

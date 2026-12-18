@@ -28,6 +28,7 @@
     "cheerio": "catalog:",
     "evlog": "catalog:",
     "mediabunny": "catalog:",
+    "ofetch": "^1.5.1",
     "onnxruntime-web": "catalog:",
     "zod": "catalog:"
   },

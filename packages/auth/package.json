@@ -12,20 +12,23 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@better-auth/utils": "catalog:",
-    "@local-monorepo/shared": "workspace:*",
-    "@local-monorepo/db": "workspace:*",
-    "@local-monorepo/email": "workspace:*",
-    "@local-monorepo/ui": "workspace:*",
-    "@nuxtjs/i18n": "catalog:",
-    "better-auth": "catalog:",
     "@better-auth/api-key": "catalog:",
     "@better-auth/cimd": "catalog:",
     "@better-auth/mcp": "catalog:",
     "@better-auth/stripe": "catalog:",
+    "@better-auth/utils": "catalog:",
+    "@local-monorepo/db": "workspace:*",
+    "@local-monorepo/email": "workspace:*",
+    "@local-monorepo/shared": "workspace:*",
+    "@local-monorepo/ui": "workspace:*",
+    "@nuxt/ui": "catalog:",
+    "@nuxtjs/i18n": "catalog:",
+    "better-auth": "catalog:",
     "better-sqlite3": "catalog:",
+    "drizzle-orm": "catalog:",
     "evlog": "catalog:",
-    "stripe": "catalog:"
+    "stripe": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@nuxt/eslint": "catalog:",

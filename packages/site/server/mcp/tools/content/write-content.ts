@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineMcpTool } from '@nuxtjs/mcp-toolkit/server'
-import { requireMcp } from '../../utils/mcp-context'
+import { requireMcp, requireScope } from '../../utils/mcp-context'
 import { resolveMcpAiContext } from '../../utils/mcp-ai-context'
 import { contentToolResult } from '../../utils/content-tool-result'
 import { buildCapabilityRunContext, runCapability } from '#layers/BaseAgent/server/capabilities'
@@ -20,6 +20,7 @@ export default defineMcpTool({
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   async handler(args) {
     const mcp = requireMcp()
+    requireScope(mcp, 'full')
     const ai = await resolveMcpAiContext(mcp)
     const context = await buildCapabilityRunContext(ai.ownerId, mcp.businessId, { useBusinessContext: true, capability: 'content.write' })
     const outcome = await runCapability('content.write', args, context)

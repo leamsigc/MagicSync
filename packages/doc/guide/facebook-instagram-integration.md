@@ -23,8 +23,8 @@ vars to set, which scopes the code actually requests, and how tokens flow.
 Add product → **Facebook Login for Business** (covers Page OAuth, Instagram
 Business login, and long-lived token exchange). There is no separate
 "Instagram" product to add — the Instagram Graph API is called with the Page
-token server-side (`graph.facebook.com/v25.0`, see
-`packages/scheduler/server/services/plugins/*.plugin.ts`).
+token server-side (`graph.facebook.com/v26.0`, see
+`packages/shared/shared/platformConstants.ts`).
 
 ### 1.3 Facebook Login for Business → Settings (the important screen)
 
@@ -49,7 +49,8 @@ Request these in **App Review → Permissions and Features**, matching the code:
 | `business_management` | Business asset access | `business_management` |
 | `read_insights` | Page/post insights (`getStatistic`, `getPostInsights`) | `read_insights` |
 | `pages_manage_posts` | Publish/update FB + IG media | `pages_manage_posts` |
-| `pages_read_engagement` | Read comments, counts | `pages_read_engagement` |
+| `pages_read_engagement` | Read comments, counts, live-video comments | `pages_read_engagement` |
+| `publish_video` ✅ | Create Facebook Live videos (`POST /{page-id}/live_videos`, live destinations) | `publish_video` |
 | `pages_manage_engagement` | Reply/hide/delete comments | `pages_manage_engagement` |
 | `instagram_basic` | IG profile + media reads | `instagram_basic` |
 | `instagram_content_publish` | IG containers + `media_publish` | `instagram_content_publish` |
@@ -60,7 +61,19 @@ Request these in **App Review → Permissions and Features**, matching the code:
 | `pages_manage_metadata` ✅ | Page webhook subscription (`POST /{page-id}/subscribed_apps` via **Subscribe Page** in `/app/auto-reply`) | `pages_manage_metadata` |
 
 > After any scope change in `auth.ts`, every FB/IG account must **disconnect +
-> reconnect** — Meta grants scopes at consent time only.
+> reconnect** — Meta grants scopes at consent time only. This includes
+> `publish_video`: already-connected Pages keep their old grant until they
+> reconnect, so live creation fails until then.
+>
+> **Facebook Live access.** `POST /{page-id}/live_videos` needs a **Page access
+> token** from a user with a Page role that can manage content (Admin or Editor
+> for the Page, or a Business Manager role with Page access) and the
+> `publish_video` permission. Enable `publish_video` in the Business Login
+> configuration allow-list (§1.3), request **Advanced Access** for it in App
+> Review (Business verification required), and switch the app to Live mode
+> before non-test users can go live. Reading live comments also needs
+> `pages_read_engagement`. See [Live Streaming & Unified Chat](/guide/live-streaming)
+> for the full setup, endpoints and token flow.
 
 In **development mode** all of these work immediately but only for users with
 a role on the app — add testers under **App Roles → Roles** (or use

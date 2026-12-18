@@ -13,7 +13,7 @@ const ALLOWED_TYPES = [
   'application/json',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ]
-const MAX_SIZE = 10 * 1024 * 1024 // 10MB
+const MAX_SIZE = 10 * 1024 * 1024
 
 export default defineEventHandler(async (event) => {
   const log = useLogger(event)
@@ -33,7 +33,9 @@ export default defineEventHandler(async (event) => {
   let folderId: string | undefined = undefined
   const folderIdField = formData.find(f => f.name === 'folderId')
   if (folderIdField?.data) {
-    const val = folderIdField.data.toString()
+    // h3 v2 multipart field data is a Uint8Array; its toString() would emit
+    // comma-separated bytes instead of decoding the field.
+    const val = Buffer.from(folderIdField.data).toString('utf8')
     folderId = val && val.trim() ? val : undefined
   }
 
@@ -49,7 +51,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: `Unsupported file type: ${mimeType}` })
   }
 
-  // Save to disk
   const uploadDir = join(process.cwd(), 'upload', 'documents', user.id)
   await mkdir(uploadDir, { recursive: true })
 
@@ -58,10 +59,8 @@ export default defineEventHandler(async (event) => {
   const storagePath = join(uploadDir, storageName)
   await writeFile(storagePath, fileField.data)
 
-  // Content hash for deduplication
   const contentHash = createHash('sha256').update(fileField.data).digest('hex')
 
-  // Check for duplicates
   const existing = await aiToolsFacade.checkDocumentDuplicate(contentHash, user.id)
   if (existing.data) {
     throw createError({ statusCode: 409, statusMessage: 'Document already uploaded' })

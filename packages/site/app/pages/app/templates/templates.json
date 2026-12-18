@@ -1,0 +1,30 @@
+{
+  "en": {
+    "title": "My Templates",
+    "subtitle": "Manage your saved carousels and AI-generated templates.",
+    "carousels": "Saved Carousels ({count})",
+    "aiTemplates": "AI Templates ({count})",
+    "loading": "Loading..."
+  },
+  "es": {
+    "title": "Mis Plantillas",
+    "subtitle": "Gestiona tus carruseles guardados y plantillas generadas por IA.",
+    "carousels": "Carruseles Guardados ({count})",
+    "aiTemplates": "Plantillas IA ({count})",
+    "loading": "Cargando..."
+  },
+  "fr": {
+    "title": "Mes Modèles",
+    "subtitle": "Gérez vos carrousels enregistrés et vos modèles générés par IA.",
+    "carousels": "Carrousels enregistrés ({count})",
+    "aiTemplates": "Modèles IA ({count})",
+    "loading": "Chargement..."
+  },
+  "de": {
+    "title": "Meine Vorlagen",
+    "subtitle": "Verwalte deine gespeicherten Karussells und KI-generierten Vorlagen.",
+    "carousels": "Gespeicherte Karussells ({count})",
+    "aiTemplates": "KI-Vorlagen ({count})",
+    "loading": "Wird geladen..."
+  }
+}

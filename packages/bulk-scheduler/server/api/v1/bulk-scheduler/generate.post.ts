@@ -1,5 +1,6 @@
 import { checkUserIsLogin } from '#layers/BaseAuth/server/utils/AuthHelpers'
 import { bulkSchedulerService, type BulkGenerateRequest } from '#layers/BaseBulkScheduler/server/services/bulkScheduler.service'
+import { accessErrorStatus, requireBusinessAccess } from '#layers/BaseDB/server/utils/business-access'
 
 export default defineEventHandler(async (event) => {
   const log = useLogger(event)
@@ -31,6 +32,14 @@ export default defineEventHandler(async (event) => {
       throw createError({
         statusCode: 400,
         statusMessage: 'Business ID is required'
+      })
+    }
+
+    const access = await requireBusinessAccess(event, user.id, body.businessId)
+    if (!access.success || !access.data) {
+      throw createError({
+        statusCode: accessErrorStatus(access.code),
+        statusMessage: access.error ?? 'You do not have permission to generate posts for this business'
       })
     }
 
@@ -96,7 +105,7 @@ export default defineEventHandler(async (event) => {
     log.error('Internal server error', { error: errorMessage })
     throw createError({
       statusCode: 500,
-      statusMessage: `Internal server error: ${errorMessage}`
+      statusMessage: 'Internal server error'
     })
   }
 })

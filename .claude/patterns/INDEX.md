@@ -31,6 +31,7 @@ Lookup table for all pattern files in this directory. Check here before starting
 | [figma-editor-refresh.md](figma-editor-refresh.md) | Figma-style refresh of a `/tools/*` canvas editor — top bar, icon rail, stage, properties panel with tokens, i18n, AI worker UX |
 | [carousel-deck-templates.md](carousel-deck-templates.md) | Carousel deck templates (palette/font/pattern per deck), multi-image slide layouts, and the all-pages template gallery |
 | [browser-video-export-audio-mux.md](browser-video-export-audio-mux.md) | In-browser MP4 export that mixes background audio + source audio (mediabunny two-pass re-mux) and burns time-based subtitle cues |
+| [csp-safe-media-export.md](csp-safe-media-export.md) | Browser media export/playback fails only in-app — CSP blocks `blob:` fetches in modern-screenshot/wavesurfer; data-URL uploads, direct blob decode, full-resolution export proof |
 | [fullcalendar-nuxt.md](fullcalendar-nuxt.md) | DEPRECATED — FullCalendar is being purged; kept as crash-workaround history only |
 | [calendar-nuxt-ui-port.md](calendar-nuxt-ui-port.md) | The Apple-style Nuxt UI post calendar — grid in `ui`, post wiring in `scheduler`, and the hooks that bite |
 | [purge-dependency.md](purge-dependency.md) | Removing a dependency monorepo-wide — prove unused, delete package + catalog + sidecar CSS, sync the lockfile |
@@ -42,6 +43,7 @@ Lookup table for all pattern files in this directory. Check here before starting
 | [request-scoped-auth-cache.md](request-scoped-auth-cache.md) | Slow authenticated APIs / navigation hangs — one session lookup per request, cookie cache, non-blocking client middleware |
 | [partial-publish-retry.md](partial-publish-retry.md) | Partial multi-platform failure — retry only failed rows, preserve published rows, derive platform metadata |
 | [route-screenshots.md](route-screenshots.md) | Capturing route/action screenshots as visual evidence — folder per route, file per action, replace on re-run, full-route sweep |
+| [e2e-verification-drive.md](e2e-verification-drive.md) | Proving a surface with a serial `verify-*.spec.ts` drive — coverage map first, authHeaders cookies trap, second-view proofs, failure triage to a side |
 | [ssr-safe-state.md](ssr-safe-state.md) | SSR-safe state — no module-scope ref/reactive for request-varying data, useState only |
 | [client-only-node-builtins.md](client-only-node-builtins.md) | Client-bundle 500s from Node builtins (`events`, `buffer`, `path`) imported in `app/` code |
 | [playwright-golden-oracles.md](playwright-golden-oracles.md) | Deterministic screenshot goldens — dev-overlay suppression, motion settle, dark-mode forcing |

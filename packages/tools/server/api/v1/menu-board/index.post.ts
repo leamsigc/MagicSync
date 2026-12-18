@@ -1,11 +1,12 @@
 import { z } from 'zod'
 import { menuBoardService } from '#layers/BaseDB/server/services/menu-board.service'
+import { sanitizeMenuHtml } from '../../../utils/sanitize-menu-html'
 
 const pageSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(200),
   type: z.enum(['html', 'image']),
-  content: z.string().max(500_000),
+  content: z.string().max(500_000).transform(sanitizeMenuHtml),
   isActive: z.boolean(),
   order: z.number().int().min(0),
 })

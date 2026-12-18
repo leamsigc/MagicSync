@@ -1,18 +1,8 @@
+<i18n src="#site/app/pages/tools/text-behind-image-free/index.json"></i18n>
 <script lang="ts" setup>
-/**
- *
- * Component Description:Desc
- *
- * @author Reflect-Media <reflect.media GmbH>
- * @version 0.0.1
- *
- * @todo [ ] Test the component
- * @todo [ ] Integration test.
- * @todo [✔] Update the typescript.
- */
 import TextBehindImageTextLayer from './TextBehindImageTextLayer.vue';
 import TextBehindImageEditorControls from './TextBehindImageEditorControls.vue';
-import { domToPng } from 'modern-screenshot';
+import { domToBlob } from 'modern-screenshot';
 import { useMediaQuery } from '@vueuse/core';
 import {
   useTextStyles,
@@ -73,9 +63,9 @@ const addTextLayer = (layerText = 'New Text Layer') => {
       offsetY: 2,
     },
     scale: 1,
-    positionX: 50, // Default to center
-    positionY: 50, // Default to center
-    zIndex: 1, // Default z-index
+    positionX: 50,
+    positionY: 50,
+    zIndex: 1,
   };
   textLayers.value.push(newLayer);
   activeTextLayerId.value = newLayer.id;
@@ -95,18 +85,16 @@ const deleteTextLayer = (id: string) => {
   }
   textLayers.value = remainingLayers;
   if (textLayers.value.length === 0) {
-    addTextLayer(); // Add a new layer if all are deleted
+    addTextLayer();
   }
 };
 addTextLayer();
-// Initialize with one text layer if no text is provided, or with the provided text
 onMounted(() => {
   if (textLayers.value.length === 0) {
     addTextLayer();
   }
 });
 
-// Writable computed property for text controls
 const textControls = computed<TextLayer | undefined>({
   get() {
     return activeTextLayer.value;
@@ -119,10 +107,8 @@ const textControls = computed<TextLayer | undefined>({
   },
 });
 
-// Replace the existing fontFamilies array with these font categories
 const fontFamilies: FontFamilies = {
   system: [
-    // Sans-serif fonts
     { cssClass: 'arial', name: 'Arial', family: 'Arial, sans-serif' },
     {
       cssClass: 'helvetica',
@@ -138,7 +124,6 @@ const fontFamilies: FontFamilies = {
     },
     { cssClass: 'system', name: 'System UI', family: 'system-ui, sans-serif' },
 
-    // Serif fonts
     {
       cssClass: 'times',
       name: 'Times New Roman',
@@ -147,7 +132,6 @@ const fontFamilies: FontFamilies = {
     { cssClass: 'georgia', name: 'Georgia', family: 'Georgia, serif' },
     { cssClass: 'garamond', name: 'Garamond', family: 'Garamond, serif' },
 
-    // Monospace fonts
     {
       cssClass: 'courier',
       name: 'Courier New',
@@ -155,7 +139,6 @@ const fontFamilies: FontFamilies = {
     },
     { cssClass: 'consolas', name: 'Consolas', family: 'Consolas, monospace' },
 
-    // Fantasy/Decorative
     { cssClass: 'impact', name: 'Impact', family: 'Impact, fantasy' },
     {
       cssClass: 'comic',
@@ -178,7 +161,6 @@ const fontFamilies: FontFamilies = {
       name: 'Playfair Display',
       family: '"Playfair Display", serif',
     },
-    // Add fonts from presets
     { cssClass: 'sigmar', name: 'Sigmar', family: ' "Sigmar", serif' },
     { cssClass: 'rancho', name: 'Rancho', family: 'Rancho, cursive' },
     { cssClass: 'oswald', name: 'Oswald', family: '"Oswald", sans-serif' },
@@ -217,42 +199,32 @@ const fontFamilies: FontFamilies = {
     { cssClass: 'chivo', name: 'Chivo', family: '"Chivo", sans-serif' },
     { cssClass: 'cinzel', name: 'Cinzel', family: '"Cinzel", serif' },
     { cssClass: 'bangers', name: 'Bangers', family: '"Bangers", cursive' },
-    // Popular Google Fonts
   ],
 };
 
-// Add state for selected font category
 const selectedFontCategory = ref<'system' | 'google'>('system');
 
-// Aspect Ratio
 const aspectRatio = ref<keyof AspectRatios>('1:1');
 const aspectRatios: AspectRatios = {
-  // Social Media Sizes
   '1:1': { width: 1080, height: 1080, label: 'Instagram Square' },
   '4:5': { width: 1080, height: 1350, label: 'Instagram Portrait' },
   '16:9': { width: 1920, height: 1080, label: 'Instagram Landscape' },
   '9:16': { width: 1080, height: 1920, label: 'Instagram Story' },
-  // Facebook Sizes
   '1200:628': { width: 1200, height: 628, label: 'Facebook Share' },
   '851:315': { width: 851, height: 315, label: 'Facebook Cover' },
-  // Twitter Sizes
   '1500:500': { width: 1500, height: 500, label: 'Twitter Header' },
   '1024:512': { width: 1024, height: 512, label: 'Twitter Post' },
-  // LinkedIn Sizes
   '1584:396': { width: 1584, height: 396, label: 'LinkedIn Cover' },
   '1200:627': { width: 1200, height: 627, label: 'LinkedIn Post' },
-  // Custom & Image Based
   custom: { width: 800, height: 600, label: 'Custom Size' },
   image: { width: 0, height: 0, label: 'Based on Image' },
 };
 
-// Add these new controls
 const customSize = reactive({
   width: 800,
   height: 600,
 });
 
-// Add computed for actual dimensions
 const actualDimensions = computed(() => {
   if (aspectRatio.value === 'image' && props.baseImage) {
     return {
@@ -266,12 +238,10 @@ const actualDimensions = computed(() => {
   return aspectRatios[aspectRatio.value];
 });
 
-// Add watcher for base image to update dimensions
 watch(
   () => props.baseImage,
   (newImage) => {
     if (aspectRatio.value === 'image' && newImage) {
-      // Wait for image to load to get natural dimensions
       newImage.onload = () => {
         customSize.width = newImage.naturalWidth;
         customSize.height = newImage.naturalHeight;
@@ -280,64 +250,77 @@ watch(
   },
 );
 
+const { t } = useI18n();
+const toast = useToast();
+const isExporting = ref(false);
+
+// Blob download via an attached anchor: detached data-URL anchors are
+// unreliable for large images, and fetching the data URL back into a Blob
+// is blocked by the site CSP (connect-src has no data:).
+const downloadBlob = (blob: Blob, filename: string) => {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.rel = 'noopener';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
 const downloadCanvas = async () => {
-  const container = document.querySelector('#editor-container');
+  const container = editorContainer.value;
   if (!container) return;
 
+  isExporting.value = true;
   const originalActiveTextLayerId = activeTextLayerId.value;
   activeTextLayerId.value = null;
 
-  // Wait for the DOM to update after removing the outline
-  await nextTick();
-
-  domToPng(container, {
-    quality: 1,
-    width: scaledDimensions.value.width,
-    height: scaledDimensions.value.height,
-    maximumCanvasSize: 10000,
-    timeout: 300000,
-  })
-    .then((dataUrl) => {
-      // Create a link to download the image
-      const link = document.createElement('a');
-      link.download = 'screen-shot.png';
-      link.href = dataUrl;
-      link.click();
-    })
-    .finally(() => {
-      // Restore the active text layer after download
-      activeTextLayerId.value = originalActiveTextLayerId;
+  try {
+    await nextTick();
+    const blob = await domToBlob(container, {
+      quality: 1,
+      width: scaledDimensions.value.width,
+      height: scaledDimensions.value.height,
+      scale: exportScale.value,
+      maximumCanvasSize: 10000,
+      timeout: 300000,
     });
+    downloadBlob(blob, 'text-over-image.png');
+    toast.add({ title: t('export_started'), color: 'success' });
+  } catch (error) {
+    log.error({ message: 'Text-over-image export failed', error: String(error) });
+    toast.add({ title: t('export_failed'), color: 'error' });
+  } finally {
+    activeTextLayerId.value = originalActiveTextLayerId;
+    isExporting.value = false;
+  }
 };
 
 const activePosition = ref({ top: '0', left: '0' });
 
 const positions = ref<{ top: string; left: string }[]>([
-  // Top row
   { top: '0', left: '0' },
   { top: '0', left: '20' },
   { top: '0', left: '50' },
   { top: '0', left: '60' },
   { top: '0', left: '80' },
-  // Second row
   { top: '20', left: '0' },
   { top: '20', left: '20' },
   { top: '20', left: '50' },
   { top: '20', left: '60' },
   { top: '20', left: '80' },
-  //Center
   { top: '50', left: '0' },
   { top: '50', left: '20' },
   { top: '50', left: '50' },
   { top: '50', left: '60' },
   { top: '50', left: '80' },
-  //Bottom second
   { top: '60', left: '0' },
   { top: '60', left: '20' },
   { top: '60', left: '50' },
   { top: '60', left: '60' },
   { top: '60', left: '80' },
-  //Last
   { top: '80', left: '0' },
   { top: '80', left: '20' },
   { top: '80', left: '50' },
@@ -353,9 +336,8 @@ const HandlePredefinedPosition = (position: { top: string; left: string }) => {
   }
 };
 
-// Add these new controls after the existing ones
 const backgroundControls = ref<BackgroundControls>({
-  type: 'none', // 'none' | 'gradient' | 'image' | 'gradient-image'
+  type: 'none',
   gradient: {
     direction: '45deg',
     colors: ['#4158D0', '#C850C0', '#FFCC70'],
@@ -388,11 +370,9 @@ const backgroundControls = ref<BackgroundControls>({
       },
       image: '/backgrounds/abstract-1.jpg',
     },
-    // Add more predefined backgrounds...
   ],
 });
 
-// Add computed for background style
 const backgroundStyle = computed(() => {
   const styles: Record<string, string> = {};
 
@@ -420,7 +400,6 @@ const backgroundStyle = computed(() => {
   return styles;
 });
 
-// Add method to handle file upload
 const onBackgroundImageUpload = (file: File) => {
   const reader = new FileReader();
   reader.onload = (e) => {
@@ -432,17 +411,15 @@ const onBackgroundImageUpload = (file: File) => {
   reader.readAsDataURL(file);
 };
 
-// Add this computed property for scaled dimensions
 const scaledDimensions = computed(() => {
-  const maxWidth = window.innerWidth * 0.7; // 70% of viewport width
-  const maxHeight = window.innerHeight * 0.7; // 70% of viewport height
+  const maxWidth = window.innerWidth * 0.7;
+  const maxHeight = window.innerHeight * 0.7;
 
   const originalWidth = actualDimensions.value?.width || 0;
   const originalHeight = actualDimensions.value?.height || 0;
 
   let scale = 1;
 
-  // Calculate scale if image is too large
   if (originalWidth > maxWidth || originalHeight > maxHeight) {
     const widthScale = maxWidth / originalWidth;
     const heightScale = maxHeight / originalHeight;
@@ -456,11 +433,18 @@ const scaledDimensions = computed(() => {
   };
 });
 
-// Add container size tracking
+// Export at the design's real resolution instead of the on-screen preview
+// size: modern-screenshot multiplies the canvas by `scale` and rasterizes the
+// cloned DOM (text + full-res image sources) at that size.
+const exportScale = computed(() => {
+  const previewWidth = scaledDimensions.value.width;
+  if (!previewWidth) return 1;
+  return actualDimensions.value.width / previewWidth;
+});
+
 const editorContainer = ref<HTMLElement | null>(null);
 const isOverflowing = ref(false);
 
-// Add resize observer
 onMounted(() => {
   const observer = new ResizeObserver((entries) => {
     for (const entry of entries) {
@@ -475,6 +459,27 @@ onMounted(() => {
 
   return () => observer.disconnect();
 });
+
+const updateActiveTextLayerId = (id: string | null) => {
+  activeTextLayerId.value = id;
+};
+const updateAspectRatio = (ratio: keyof AspectRatios) => {
+  aspectRatio.value = ratio;
+};
+const updateCustomSize = (size: { width: number; height: number }) => {
+  customSize.width = size.width;
+  customSize.height = size.height;
+};
+const updateTextControls = (value: TextLayer | undefined) => {
+  textControls.value = value;
+};
+const updateSelectedFontCategory = (category: 'system' | 'google') => {
+  selectedFontCategory.value = category;
+};
+const updateBackgroundControls = (controls: BackgroundControls) => {
+  backgroundControls.value = controls;
+};
+const handleReset = () => emit('reset');
 
 const selectedFont = computed<string | null>(() => {
   if (!activeTextLayer.value) return null;
@@ -492,9 +497,8 @@ const selectedFont = computed<string | null>(() => {
   }
 });
 
-// Add these utility functions at the top of the script
-const MAX_IMAGE_SIZE = 3 * 1024 * 1024; // 3MB in bytes
-const MAX_DIMENSION = 2048; // Maximum width or height
+const MAX_IMAGE_SIZE = 3 * 1024 * 1024;
+const MAX_DIMENSION = 2048;
 
 const resizeImage = (
   image: HTMLImageElement,
@@ -505,7 +509,6 @@ const resizeImage = (
     let width = image.width;
     let height = image.height;
 
-    // Calculate new dimensions while maintaining aspect ratio
     if (width > height) {
       if (width > maxDimension) {
         height = Math.round((height * maxDimension) / width);
@@ -524,17 +527,14 @@ const resizeImage = (
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) throw new Error('Could not get canvas context');
 
-    // Set transparent background
     ctx.clearRect(0, 0, width, height);
 
-    // Draw image preserving transparency
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
     ctx.drawImage(image, 0, 0, width, height);
     ctx.restore();
 
     const resizedImage = new Image();
-    // Use PNG format to preserve transparency
     resizedImage.src = canvas.toDataURL('image/png');
 
     resizedImage.onload = () => {
@@ -549,18 +549,12 @@ const optimizeImage = async (imageFile: File): Promise<HTMLImageElement> => {
     reader.onload = async (e) => {
       const img = new Image();
       img.onload = async () => {
-        // Check if image needs optimization
         const needsResize =
           img.width > MAX_DIMENSION ||
           img.height > MAX_DIMENSION ||
           imageFile.size > MAX_IMAGE_SIZE;
 
-        // if (needsResize) {
-        //     const optimizedImage = await resizeImage(img, MAX_DIMENSION);
-        //     resolve(optimizedImage);
-        // } else {
-        resolve(img);
-        // }
+        resolve(needsResize ? await resizeImage(img, MAX_DIMENSION) : img);
       };
       img.src = e.target?.result as string;
     };
@@ -568,11 +562,9 @@ const optimizeImage = async (imageFile: File): Promise<HTMLImageElement> => {
   });
 };
 
-// Add these refs to track optimized images
 const optimizedBaseImage = ref<HTMLImageElement | null>(null);
 const optimizedOverlayImage = ref<HTMLImageElement | null>(null);
 
-// Add a watch for the base and overlay images
 watch(
   () => props.baseImage,
   async (newImage) => {
@@ -585,7 +577,6 @@ watch(
       if (newImage instanceof File) {
         optimizedBaseImage.value = await optimizeImage(newImage);
       } else {
-        // If it's already an HTMLImageElement, check if it needs optimization
         const needsResize =
           newImage.width > MAX_DIMENSION || newImage.height > MAX_DIMENSION;
 
@@ -638,14 +629,12 @@ const showTextControlModal = ref(false);
 
 const { stylesByCategory, addCustomStyle, customStyles, baseImageStyles, overlayImageStyles } = useTextStyles();
 
-// Add method to apply text style
 const applyTextStyle = (style: TextStyle) => {
   if (textControls.value) {
     Object.assign(textControls.value, style.style);
   }
 };
 
-// Add method to save current style as custom
 const saveCurrentAsCustomStyle = (name: string) => {
   if (textControls.value) {
     addCustomStyle({
@@ -659,8 +648,6 @@ const saveCurrentAsCustomStyle = (name: string) => {
 const newStyleName = ref('');
 
 useHead({
-  //     < link rel = "preconnect" href = "https://fonts.googleapis.com" >
-  // <link rel="preconnect" href = "https://fonts.gstatic.com" crossorigin >
   link: [
     {
       rel: 'preconnect',
@@ -675,11 +662,16 @@ useHead({
 });
 const { presets } = useImageFilterStyles();
 const imageFilter = ref('none');
+const updateShowTextControlModal = (value: boolean) => {
+  showTextControlModal.value = value;
+};
+const updateImageFilter = (name: string) => {
+  imageFilter.value = name;
+};
 const activePreset = computed(() => {
   return presets.value.find((preset) => preset.name === imageFilter.value);
 });
 
-// Computed properties for image styles
 const baseImageStyle = computed(() => {
   const styles: Record<string, string> = {
     opacity: baseImageStyles.value.opacity.toString(),
@@ -733,7 +725,6 @@ const overlayImageStyle = computed(() => {
 
 const editor = useTemplateRef('editor');
 
-// Sync watchers for external control
 watch(() => props.activeLayer, (newLayer) => {
   if (newLayer && activeTextLayer.value) {
     Object.assign(activeTextLayer.value, newLayer);
@@ -759,7 +750,6 @@ watch(backgroundControls, (newConfig) => {
 
 <template>
   <div ref="editor" class="flex gap-4 justify-items-center justify-center  max-h-[80vh]">
-    <!-- Preview Area -->
     <div id="editor-container" ref="editorContainer" class="relative grid place-items-center overflow-hidden">
       <section
 class=" relative transition-transform duration-200 overflow-hidden"
@@ -767,22 +757,18 @@ class=" relative transition-transform duration-200 overflow-hidden"
           width: `${scaledDimensions.width}px`,
           height: `${scaledDimensions.height}px`,
         }">
-        <!--Add main background image or gradient  -->
         <section class="absolute inset-0" :style="backgroundStyle" />
 
 
-        <!-- Base image -->
         <img
 v-if="optimizedBaseImage" :src="optimizedBaseImage.src" :style="baseImageStyle"
           class="absolute inset-0 w-full h-full object-contain">
 
-        <!-- Text Layers -->
         <TextBehindImageTextLayer
 v-for="layer in textLayers" :key="layer.id" :layer="layer"
           :editor-container="editorContainer" :is-active="activeTextLayerId === layer.id"
-          :selected-font-class="selectedFont" @update:active-text-layer-id="activeTextLayerId = $event" />
+          :selected-font-class="selectedFont" @update:active-text-layer-id="updateActiveTextLayerId" />
 
-        <!-- Overlay image -->
         <img
 v-if="optimizedOverlayImage" :src="optimizedOverlayImage.src" :style="overlayImageStyle"
           class="absolute inset-0 w-full h-full object-contain filter">
@@ -790,7 +776,6 @@ v-if="optimizedOverlayImage" :src="optimizedOverlayImage.src" :style="overlayIma
 
     </div>
   </div>
-  <!-- Editor Controls -->
   <TextBehindImageEditorControls
 :is-overflowing="isOverflowing" :text-layers="textLayers"
     :active-text-layer-id="activeTextLayerId" :aspect-ratios="aspectRatios" :aspect-ratio="aspectRatio"
@@ -799,19 +784,19 @@ v-if="optimizedOverlayImage" :src="optimizedOverlayImage.src" :style="overlayIma
     :styles-by-category="stylesByCategory" :new-style-name="newStyleName" :custom-styles="customStyles"
     :selected-font-category="selectedFontCategory" :font-families="fontFamilies" :positions="positions"
     :active-position="activePosition" :background-controls="backgroundControls" :background-style="backgroundStyle"
-    :optimized-overlay-image="optimizedOverlayImage" :selected-font="selectedFont" @add-text-layer="addTextLayer"
-    @delete-text-layer="deleteTextLayer" @update:active-text-layer-id="activeTextLayerId = $event"
-    @update:aspect-ratio="aspectRatio = $event" @update:custom-size="customSize = $event"
-    @update:text-controls="textControls = $event" @update:selected-font-category="selectedFontCategory = $event"
-    @update:background-controls="backgroundControls = $event" @download-canvas="downloadCanvas" @reset="emit('reset')"
-    @update:show-text-control-modal="showTextControlModal = $event" @apply-text-style="applyTextStyle"
+    :optimized-overlay-image="optimizedOverlayImage" :selected-font="selectedFont" :is-exporting="isExporting"
+    @add-text-layer="addTextLayer"
+    @delete-text-layer="deleteTextLayer" @update:active-text-layer-id="updateActiveTextLayerId"
+    @update:aspect-ratio="updateAspectRatio" @update:custom-size="updateCustomSize"
+    @update:text-controls="updateTextControls" @update:selected-font-category="updateSelectedFontCategory"
+    @update:background-controls="updateBackgroundControls" @download-canvas="downloadCanvas" @reset="handleReset"
+    @update:show-text-control-modal="updateShowTextControlModal" @apply-text-style="applyTextStyle"
     @save-current-as-custom-style="saveCurrentAsCustomStyle" @handle-predefined-position="HandlePredefinedPosition"
-    @on-background-image-upload="onBackgroundImageUpload" @apply-filter-by-name="imageFilter = $event" />
-  <!-- Add a size indicator -->
+    @on-background-image-upload="onBackgroundImageUpload" @apply-filter-by-name="updateImageFilter" />
   <div class="absolute top-2 right-2 text-xs text-muted-foreground">
-    Original: {{ actualDimensions?.width }}x{{ actualDimensions?.height }}
+    {{ t('original_size') }} {{ actualDimensions?.width }}x{{ actualDimensions?.height }}
     <br>
-    Displayed: {{ scaledDimensions.width }}x{{ scaledDimensions.height }}
+    {{ t('displayed_size') }} {{ scaledDimensions.width }}x{{ scaledDimensions.height }}
   </div>
 </template>
 

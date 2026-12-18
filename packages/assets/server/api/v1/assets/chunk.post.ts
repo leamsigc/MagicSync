@@ -27,7 +27,6 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   txt: 'text/plain',
 }
 
-/** Extension is derived server-side; a client filename can never choose the path. */
 function safeExtension(fileName: string): string | null {
   const extension = fileName.split('.').pop()?.toLowerCase() ?? ''
   return MIME_BY_EXTENSION[extension] ? extension : null
@@ -42,7 +41,12 @@ export default defineEventHandler(async (event) => {
     const formData = await readMultipartFormData(event);
     if (!formData) throw createError({ statusCode: 400, statusMessage: 'No form data' });
 
-    const get = (name: string) => formData.find((p) => p.name === name)?.data?.toString();
+    // h3 v2 multipart field data is a Uint8Array; its toString() would emit
+    // comma-separated bytes instead of decoding the field.
+    const get = (name: string) => {
+      const part = formData.find((p) => p.name === name);
+      return part?.data ? Buffer.from(part.data).toString('utf8') : undefined;
+    };
     const uploadId = get('uploadId') || randomUUID();
     const chunkIndex = Number(get('chunkIndex'));
     const totalChunks = Number(get('totalChunks'));

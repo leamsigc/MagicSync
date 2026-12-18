@@ -7,11 +7,11 @@ import { liveOverlayTokens, liveSessions } from '#layers/BaseDB/db/schema'
  * are outside /api and carry no session; the token is the only credential.
  */
 const DEFAULT_TTL_HOURS = 12
+const MAX_TTL_HOURS = 24 * 30
 
-/** A non-numeric body would otherwise produce an Invalid Date expiry. */
 function normalizeTtlHours(raw: number | undefined): number {
   if (!Number.isFinite(raw)) return DEFAULT_TTL_HOURS
-  return Math.max(1, Math.floor(raw as number))
+  return Math.min(Math.max(1, Math.floor(raw as number)), MAX_TTL_HOURS)
 }
 
 export const liveOverlayService = {
@@ -20,6 +20,7 @@ export const liveOverlayService = {
     const now = new Date()
     const expiresAt = new Date(now.getTime() + normalizeTtlHours(ttlHours) * 60 * 60 * 1000)
     const token = `${crypto.randomUUID().replace(/-/g, '')}${crypto.randomUUID().replace(/-/g, '')}`
+    await db.delete(liveOverlayTokens).where(eq(liveOverlayTokens.sessionId, sessionId))
     await db.insert(liveOverlayTokens).values({
       id: crypto.randomUUID(),
       sessionId,

@@ -1,28 +1,17 @@
 import { isIP } from 'node:net'
-import { isBlockedIp } from '#layers/BaseShared/server/utils/ssrf'
+import { embeddedIpv4Of, isBlockedIp } from '#layers/BaseShared/server/utils/ssrf'
 import { validatePublicSiteUrl } from './url-allowlist'
 
+/** Operator-run endpoints (LAN/loopback fine, metadata hosts blocked). `python` = the Python tool backend. */
+const LOCAL_PROVIDERS = new Set(['ollama', 'llama', 'python'])
+
 /**
- * Validation for a user-supplied LLM base URL.
- *
- * `apiBaseUrl` is stored per user and used by the model runtime to issue
- * server-side requests — including POSTs that carry the user's API key. Left
- * unvalidated it is a first-class SSRF primitive (169.254.169.254, db:8080,
- * python-tools:8100).
- *
- * Public providers must be https + public. Local runners (ollama / llama.cpp)
- * are operator-configured infrastructure: they legitimately live on a LAN, a
- * VPN, a tunnel, or another container, so the host allowlist is deliberately
- * gone. The only remaining blocks are the cloud-metadata endpoints and
- * credentials in the URL — an API base URL should never be able to read an
- * instance's IAM credentials.
+ * Metadata endpoints are never a model server. Includes AWS's IPv6 IMDS
+ * address (fd00:ec2::254) alongside the link-local IPv4 one.
  */
-
-const LOCAL_PROVIDERS = new Set(['ollama', 'llama'])
-
-/** Metadata endpoints are never a model server. */
 const BLOCKED_METADATA_HOSTS = new Set([
   '169.254.169.254',
+  'fd00:ec2::254',
   'metadata',
   'metadata.google.internal',
   'kubernetes.default',
@@ -30,12 +19,6 @@ const BLOCKED_METADATA_HOSTS = new Set([
 
 function normalizeHost(hostname: string): string {
   return hostname.toLowerCase().replace(/^\[|\]$/g, '')
-}
-
-/** Retained for operators that still reference the old env var; no longer used to gate local hosts. */
-export function allowedLocalLlmHosts(): Set<string> {
-  const raw = process.env.NUXT_LOCAL_LLM_HOSTS || ''
-  return new Set(raw.split(',').map(host => normalizeHost(host.trim())).filter(Boolean))
 }
 
 function parseBaseUrl(value: string): URL | null {
@@ -53,8 +36,22 @@ function validateShape(parsed: URL): string | null {
   return null
 }
 
+/** Link-local 169.254/16 — the cloud-metadata neighbourhood. */
+function isLinkLocalIpv4(ip: string): boolean {
+  return ip.startsWith('169.254.')
+}
+
+/**
+ * Local runners legitimately live on LAN/loopback, so private ranges stay
+ * allowed — but the metadata neighbourhood must be unreachable in EVERY
+ * notation. A name-set lookup alone missed `http://[::ffff:a9fe:a9fe]/`,
+ * which the kernel routes straight to 169.254.169.254. Decode the routed
+ * IPv4 (mapped/translated, NAT64, 6to4 forms included) and block link-local.
+ */
 function validateLocalHost(host: string): string | null {
   if (BLOCKED_METADATA_HOSTS.has(host)) return 'Base URL host is not allowed'
+  const embedded = embeddedIpv4Of(host)
+  if (embedded && isLinkLocalIpv4(embedded)) return 'Base URL host is not allowed'
   return null
 }
 

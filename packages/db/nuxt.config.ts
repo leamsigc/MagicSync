@@ -2,13 +2,11 @@ import { defineNuxtConfig } from 'nuxt/config'
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-09-07',
+  nitroLegacy: true,
   extends: ['@local-monorepo/shared'],
   experimental: {
-    viteEnvironmentApi: true,
+    nitroAutoImports: true,
     typescriptPlugin: true
-  },
-  future: {
-    compatibilityVersion: 5
   },
   $meta: {
     name: 'BaseDB',
@@ -16,12 +14,10 @@ export default defineNuxtConfig({
   modules: ['evlog/nuxt'],
   devtools: { enabled: process.env.NODE_ENV !== 'production' && !process.env.CI },
   nitro: {
+    scanSuffixes: ['test', 'ban', 'unban'],
     experimental: {
       openAPI: true,
     }
   },
-  alias: {
-    'dayjs/plugin/utc': 'dayjs/plugin/utc.js',
-    'dayjs/plugin/timezone': 'dayjs/plugin/timezone.js'
-  },
+
 })

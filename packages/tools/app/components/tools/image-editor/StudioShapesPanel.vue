@@ -175,6 +175,7 @@ async function addIcon(icon: string): Promise<void> {
           variant="outline" color="neutral"
           class="aspect-square flex-col gap-1 h-auto py-2"
           :aria-label="t(primitive.label)"
+          :data-testid="`add-${primitive.id}`"
           @click="addPrimitive(primitive.id)">
           <Icon :name="primitive.icon" class="size-5" />
           <span class="text-[9px] leading-none">{{ t(primitive.label) }}</span>

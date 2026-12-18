@@ -1,36 +1,29 @@
 import { defineNuxtConfig } from 'nuxt/config'
 import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
-import { evlogRedact } from "../shared/config/evlog-redact"
+import { evlogRedact } from "../shared/config/evlog-redact.ts"
 
 const currentDir = dirname(fileURLToPath(import.meta.url))
 
-// https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2026-09-07',
+  nitroLegacy: true,
   devtools: { enabled: process.env.NODE_ENV !== 'production' && !process.env.CI },
   experimental: {
-    viteEnvironmentApi: true,
+    nitroAutoImports: true,
     typescriptPlugin: true
   },
-  future: {
-    compatibilityVersion: 5
-  },
   nitro: {
+    scanSuffixes: ['test', 'ban', 'unban'],
     experimental: {
       openAPI: true,
       tasks: true,
     },
     scheduledTasks: {
-      // Run `social:post` + adaptive stats collection every 15 minutes
       '*/15 * * * *': ['social:post', 'stats:collect', 'repost:process', 'autoreply:process'],
-      // Run `token:health` every 6 hours to log expiring/expired tokens
       '0 */6 * * *': ['token:health'],
-      // Once daily: encrypt any legacy plaintext social tokens left in the DB
       '30 3 * * *': ['tokens:encrypt'],
-      // Daily notification digest email (07:00 UTC)
       '0 7 * * *': ['notifications:digest'],
-      // Safe-mode morning workspace report (08:00 UTC)
       '0 8 * * *': ['agent:morning-heartbeat'],
     }
   },
@@ -53,16 +46,13 @@ export default defineNuxtConfig({
       { code: 'fr', language: 'fr-FR', name: 'Français' }
     ],
     defaultLocale: 'en',
-    // bundle: ''
   },
   evlog: {
     redact: evlogRedact,
     env: {
       service: 'layer-scheduler',
     },
-    // Optional: only log specific routes (supports glob patterns)
     include: ['/api/**'],
-    // Optional: exclude specific routes from logging
     exclude: ['/api/_nuxt_icon/**'],
   },
 })
