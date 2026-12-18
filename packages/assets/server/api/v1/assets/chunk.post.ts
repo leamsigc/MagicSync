@@ -6,7 +6,7 @@ import { mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-const CHUNKS_ROOT = join(process.cwd(), 'upload', 'chunks');
+const CHUNKS_ROOT = join(process.cwd(), process.env.NUXT_FILE_STORAGE_MOUNT || './upload/files', 'chunks');
 const SAFE_SEGMENT = /^[A-Za-z0-9_-]+$/;
 const MAX_TOTAL_CHUNKS = 2000;
 const MAX_CHUNK_BYTES = 10 * 1024 * 1024;

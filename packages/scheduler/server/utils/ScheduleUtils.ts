@@ -1,17 +1,28 @@
 import sharp from 'sharp';
-import { promises as fs } from 'node:fs'
 import { getAccessTokenHelper } from "#layers/BaseAuth/server/utils/AuthHelpers"
 import { socialMediaAccountService } from '#layers/BaseDB/server/services/social-media-account.service';
 import { usesPageToken, renewRowToken } from '#layers/BaseDB/server/services/TokenRefresh.service';
 import type { PostWithAllData } from '#layers/BaseDB/db/posts/posts';
 import { platformConfigurations, type PlatformConfig } from '#layers/BaseShared/shared/platformConstants';
 import { safeFetch } from '#layers/BaseShared/server/utils/ssrf';
+import { signAssetPath } from '#layers/BaseShared/server/utils/signed-url';
 
-
-const baseUrl = process.env.NUXT_BASE_URL
+const baseUrl = process.env.NUXT_BASE_URL || process.env.NUXT_APP_URL || process.env.BETTER_AUTH_URL || 'http://localhost:3000'
 export const getPublicUrlForAsset = (assetUrl: string) => {
-
-  return `${baseUrl}${assetUrl.replace('/api/v1/assets/serve/', '/assets/public/')}`
+  if (/^https?:\/\//i.test(assetUrl)) {
+    let parsed: URL
+    try {
+      parsed = new URL(assetUrl)
+    } catch {
+      return assetUrl
+    }
+    if (!parsed.pathname.startsWith('/api/v1/assets/serve/')) return assetUrl
+    return `${baseUrl.replace(/\/$/, '')}${signAssetPath(parsed.pathname).url}`
+  }
+  const servePath = assetUrl.startsWith('/api/v1/assets/serve/')
+    ? assetUrl
+    : `/api/v1/assets/serve/${assetUrl.replace(/^\/+/, '')}`
+  return `${baseUrl.replace(/\/$/, '')}${signAssetPath(servePath).url}`
 }
 const MAX_PROFILE_IMAGE_BYTES = 10 * 1024 * 1024
 
@@ -23,44 +34,56 @@ export const fetchedImageBase64 = async (url: string) => {
   return `data:image/jpeg;base64,${base64}`;
 }
 
-export async function reduceImageBySize(filePath: string, maxSizeKB = 976) {
+function withinLimit(buffer: Buffer, maxSizeKB: number): boolean {
+  return buffer.length / 1024 <= maxSizeKB;
+}
+
+async function qualityReduce(imageBuffer: Buffer, format: string | undefined, maxSizeKB: number): Promise<Buffer> {
+  let attempt = imageBuffer;
+  const qualityLevels = [90, 80, 70, 60, 50];
+  for (const quality of qualityLevels) {
+    attempt = await compressImage(imageBuffer, format, quality);
+    if (withinLimit(attempt, maxSizeKB)) {
+      return attempt;
+    }
+  }
+  return attempt;
+}
+
+async function resizeUnderLimit(buffer: Buffer, maxSizeKB: number, width: number, height: number) {
+  let currentBuffer = buffer;
+  let currentWidth = width;
+  let currentHeight = height;
+  while (!withinLimit(currentBuffer, maxSizeKB)) {
+    if (currentWidth <= 100 || currentHeight <= 100) break;
+    currentWidth = Math.floor(currentWidth * 0.95);
+    currentHeight = Math.floor(currentHeight * 0.95);
+    currentBuffer = await sharp(currentBuffer)
+      .resize({ width: currentWidth, height: currentHeight, withoutEnlargement: true })
+      .jpeg({ quality: 85 })
+      .toBuffer();
+  }
+  return { width: currentWidth, height: currentHeight, buffer: currentBuffer };
+}
+
+export async function reduceImageBuffer(imageBuffer: Buffer, maxSizeKB = 976) {
   try {
-    const fileContent = await fs.readFile(filePath)
-
-    let imageBuffer = Buffer.from(fileContent);
-
     const metadata = await sharp(imageBuffer).metadata();
-    let width = metadata.width!;
-    let height = metadata.height!;
+    const width = metadata.width!;
+    const height = metadata.height!;
     const format = metadata.format;
 
-    let optimizedBuffer = await optimizeImage(imageBuffer, format, maxSizeKB);
-    if (optimizedBuffer.length / 1024 <= maxSizeKB) {
+    const optimizedBuffer = await optimizeImage(imageBuffer, format, maxSizeKB);
+    if (withinLimit(optimizedBuffer, maxSizeKB)) {
       return { width, height, buffer: optimizedBuffer };
     }
 
-    const qualityLevels = [90, 80, 70, 60, 50];
-    for (const quality of qualityLevels) {
-      optimizedBuffer = await compressImage(imageBuffer, format, quality);
-      if (optimizedBuffer.length / 1024 <= maxSizeKB) {
-        return { width, height, buffer: optimizedBuffer };
-      }
+    const compressedBuffer = await qualityReduce(imageBuffer, format, maxSizeKB);
+    if (withinLimit(compressedBuffer, maxSizeKB)) {
+      return { width, height, buffer: compressedBuffer };
     }
 
-    let currentBuffer = optimizedBuffer;
-    while (currentBuffer.length / 1024 > maxSizeKB && width > 100 && height > 100) {
-      width = Math.floor(width * 0.95);
-      height = Math.floor(height * 0.95);
-
-      currentBuffer = await sharp(currentBuffer)
-        .resize({ width, height, withoutEnlargement: true })
-        .jpeg({ quality: 85 })
-        .toBuffer();
-
-      if (width < 100 || height < 100) break;
-    }
-
-    return { width, height, buffer: currentBuffer };
+    return await resizeUnderLimit(compressedBuffer, maxSizeKB, width, height);
   } catch (error) {
     log.error({ message: 'Error processing image', error: String(error) });
     throw error;

@@ -1,12 +1,11 @@
-import { promises as fs } from 'node:fs'
-import { resolve, sep, basename } from 'node:path'
+import { basename } from 'node:path'
 import { assetService } from '#layers/BaseShared/server/services/asset.service'
+import { assetBlobKey, useAssetBlobStore } from '#layers/BaseShared/server/services/asset-blob-store'
 import { businessProfileService } from '#layers/BaseDB/server/services/business-profile.service'
 import { verifySignedAsset } from '#layers/BaseShared/server/utils/signed-url'
 
 export default defineEventHandler(async (event) => {
   const log = useLogger(event)
-  const FILE_STORAGE_MOUNT = process.env.NUXT_FILE_STORAGE_MOUNT
 
 
   try {
@@ -68,16 +67,7 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    // Construct the asset owner's folder path
-    const fileStorageMount = FILE_STORAGE_MOUNT || './upload/files'
-    const ownerFolder = resolve(process.cwd(), fileStorageMount, 'userFiles', asset.userId)
-    const filePath = resolve(ownerFolder, safeName)
-    if (filePath !== ownerFolder && !filePath.startsWith(ownerFolder + sep)) {
-      throw createError({ statusCode: 400, statusMessage: 'Invalid filename' })
-    }
-
-    // Retrieve the file from local storage
-    const fileContent = await fs.readFile(filePath)
+    const fileContent = await useAssetBlobStore().get(assetBlobKey(asset.userId, safeName))
 
     if (!fileContent) {
       throw createError({

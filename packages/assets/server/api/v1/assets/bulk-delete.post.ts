@@ -1,7 +1,6 @@
 import { assetService } from '#layers/BaseShared/server/services/asset.service';
 import { auth } from '#layers/BaseAuth/lib/auth';
-import { getFileFromAsset } from '#layers/BaseShared/server/utils/asset-utils'
-import { unlink } from 'fs/promises'
+import { deleteAssetBlob } from '#layers/BaseShared/server/utils/asset-utils'
 export default defineEventHandler(async (event) => {
   const log = useLogger(event)
   try {
@@ -47,7 +46,7 @@ export default defineEventHandler(async (event) => {
     for (const asset of removed) {
       if (!asset.url) continue
       try {
-        await unlink(getFileFromAsset(asset))
+        await deleteAssetBlob(asset)
         filesRemoved += 1
       } catch (fileError) {
         log.warn('Failed to remove stored file', { assetId: asset.id, error: fileError })

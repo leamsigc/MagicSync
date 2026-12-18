@@ -27,10 +27,7 @@ export default defineNuxtConfig({
     PEXELS_API_KEY: process.env.NUXT_PEXELS_API_KEY,
   },
   extends: ['@local-monorepo/shared', '@local-monorepo/db', '@local-monorepo/ui', '@local-monorepo/auth'],
-  modules: ['@nuxtjs/i18n', 'nuxt-file-storage', 'evlog/nuxt'],
-  fileStorage: {
-    mount: process.env.NUXT_FILE_STORAGE_MOUNT || './upload/files'
-  },
+  modules: ['@nuxtjs/i18n', 'evlog/nuxt'],
   i18n: {
     vueI18n: join(currentDir, './translations/i18n.config.ts'),
     baseUrl: process.env.NUXT_APP_URL,

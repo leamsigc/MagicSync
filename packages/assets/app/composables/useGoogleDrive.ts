@@ -32,6 +32,7 @@ export const useGoogleDrive = () => {
   const query = ref('')
   const totalFiles = ref(0)
   const pageSize = ref(15)
+  const activeBusinessId = useState<string | undefined>('business:id')
 
   const toast = useToast()
 
@@ -162,7 +163,7 @@ export const useGoogleDrive = () => {
     try {
       const response = await $fetch<DownloadGoogleDriveResponse>('/api/v1/assets/google-drive/download', {
         method: 'POST',
-        body: { files: selectedFiles.value },
+        body: { files: selectedFiles.value, businessId: activeBusinessId.value || undefined },
       })
       if (!response.success) {
         throw new Error(response.message || 'Failed to download files')

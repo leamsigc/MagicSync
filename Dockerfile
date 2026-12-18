@@ -180,6 +180,10 @@ RUN node -e "require('/usr/app/.output/server/node_modules/@libsql/linux-x64-mus
 ENV NODE_ENV=production
 ENV NUXT_HOST=0.0.0.0
 ENV DRIZZLE_MIGRATIONS_DIR=/usr/app/.output/migrations
+# Apply pending Drizzle migrations before the server starts serving traffic.
+# Overridable from the environment, e.g. set DB_MIGRATE_ON_BOOT=0 to manage
+# migrations out-of-band in a multi-replica deployment.
+ENV DB_MIGRATE_ON_BOOT=1
 # Consumed by packages/agent/server/utils/ytdlp.ts, which also honours the
 # NUXT_-prefixed form so a value in .env cannot be silently ignored.
 ENV YTDLP_PATH=/usr/local/bin/yt-dlp

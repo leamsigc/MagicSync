@@ -26,7 +26,6 @@
     "@nuxt/eslint": "catalog:",
     "eslint": "catalog:",
     "nuxt": "catalog:",
-    "nuxt-file-storage": "catalog:",
     "typescript": "catalog:",
     "vue": "catalog:"
   }

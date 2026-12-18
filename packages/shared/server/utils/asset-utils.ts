@@ -1,10 +1,6 @@
-// Asset creation utility — sinks from packages/assets/server/utils/AssetsUtils.ts
-// Used by bulk-scheduler (which doesn't extend assets)
-// Depends on assetService (shared) and Nitro's storeFileLocally (server-side)
-import { join } from 'node:path';
 import { type Asset } from '#layers/BaseDB/db/schema';
 import { assetService } from '#layers/BaseShared/server/services/asset.service';
-import dayjs from 'dayjs';
+import { assetBlobKey, useAssetBlobStore } from '#layers/BaseShared/server/services/asset-blob-store';
 
 export const createAssetFromBuffer = async (
   buffer: Buffer,
@@ -14,62 +10,84 @@ export const createAssetFromBuffer = async (
   businessId?: string,
   metadata?: Record<string, any>
 ): Promise<{ success: boolean; data?: Asset; error?: string }> => {
-  try {
-    const fileExtension = originalName.split('.').pop() || 'bin'
-    const uniqueFilename = crypto.randomUUID()
-    const fullFilename = `${uniqueFilename}.${fileExtension}`
-
-    const userFolder = `/userFiles/${userId}`
-
-    const serverFile = {
-      name: fullFilename,
-      type: mimeType,
-      size: buffer.length,
-      tempFilePath: '',
-      content: `data:${mimeType};base64,${buffer.toString('base64')}`,
-    }
-
-    const storedFile = await storeFileLocally(serverFile, uniqueFilename, userFolder)
-
-    const fileUrl = `/api/v1/assets/serve/${uniqueFilename}.${fileExtension}`
-
-    const assetData = {
-      businessId,
-      filename: uniqueFilename,
-      originalName,
-      mimeType,
-      size: buffer.length,
-      url: fileUrl,
-      metadata: {
-        uploadedAt: dayjs().toDate(),
-        originalSize: buffer.length,
-        storedPath: storedFile,
-        ...metadata
-      }
-    }
-
-    const result = await assetService.create(userId, assetData)
-    return result
-  } catch (error) {
-    log.error({ message: 'Error creating asset from buffer', error: String(error) })
-    return { success: false, error: 'Failed to create asset' }
+  const result = await assetService.createFromBuffer(userId, {
+    buffer,
+    originalName,
+    mimeType,
+    businessId,
+    metadata,
+  });
+  if (!result.success) {
+    return { success: false, error: result.error };
   }
+  return { success: true, data: result.data };
 }
 
 /**
- * A stored asset reference is data, not a path. Constrain both halves to a bare
- * filename / bare id so a crafted `url` or `userId` can never read outside the
- * asset folder (`../../etc/passwd`).
+ * A stored asset reference is data, not a path. Constrain every segment to a
+ * bare filename / bare id (and reject `.` / `..`) so a crafted `url`,
+ * `metadata.storedPath` or `userId` can never escape the asset folder.
  */
-const SAFE_PATH_SEGMENT = /^[A-Za-z0-9._-]+$/
+const SAFE_PATH_SEGMENT = /^(?!\.{1,2}$)[A-Za-z0-9._-]+$/;
+const SERVE_URL_PREFIX = '/api/v1/assets/serve/';
 
-export const getFileFromAsset = (asset: Asset) => {
-  const filename = asset.url.replaceAll('/api/v1/assets/serve/', '')
-  if (!SAFE_PATH_SEGMENT.test(filename) || !SAFE_PATH_SEGMENT.test(asset.userId)) {
-    throw new Error('Refusing to resolve an asset path outside the asset folder')
+function storedPathFromMetadata(metadata: Asset['metadata']): string | null {
+  if (typeof metadata !== 'string') return null;
+  try {
+    const parsed = JSON.parse(metadata) as { storedPath?: unknown } | null;
+    return typeof parsed?.storedPath === 'string' ? parsed.storedPath : null;
+  } catch {
+    // malformed metadata falls back to the URL filename
+    return null;
   }
-  const fileStorageMount = process.env.NUXT_FILE_STORAGE_MOUNT || './upload/files'
-  const userFolder = join(process.cwd(), fileStorageMount, 'userFiles', asset.userId)
-  const filePath = join(userFolder, filename)
-  return filePath
 }
+
+function urlPathname(url: string): string {
+  if (!/^https?:\/\//i.test(url)) return url;
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return '';
+  }
+}
+
+function filenameFromUrl(url: string): string {
+  const path = urlPathname(url).split('?')[0]?.replace(SERVE_URL_PREFIX, '') ?? '';
+  const segment = path.split('/').filter(Boolean).pop() ?? '';
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+/** The filename every driver agrees is inside `userFiles/<userId>/`. */
+export const assetStoredFilename = (asset: Pick<Asset, 'url' | 'metadata'>): string => {
+  const filename = storedPathFromMetadata(asset.metadata) ?? filenameFromUrl(asset.url);
+  if (!filename || !SAFE_PATH_SEGMENT.test(filename)) {
+    throw new Error('Refusing to access an asset outside the asset folder');
+  }
+  return filename;
+};
+
+function assertSafeUserId(userId: string): void {
+  if (!SAFE_PATH_SEGMENT.test(userId)) {
+    throw new Error('Refusing to access an asset outside the asset folder');
+  }
+}
+
+type StoredAssetRef = Pick<Asset, 'userId' | 'url' | 'metadata'>;
+
+function assetBlob(asset: StoredAssetRef): string {
+  assertSafeUserId(asset.userId);
+  return assetBlobKey(asset.userId, assetStoredFilename(asset));
+}
+
+/** Read bytes through the configured driver (local mount by default, or S3-compatible). */
+export const readAssetBlob = async (asset: StoredAssetRef): Promise<Buffer> => {
+  return useAssetBlobStore().get(assetBlob(asset));
+};
+
+export const deleteAssetBlob = async (asset: StoredAssetRef): Promise<void> => {
+  await useAssetBlobStore().delete(assetBlob(asset));
+};

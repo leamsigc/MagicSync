@@ -18,7 +18,11 @@ function isSuccessStatus(status: number): boolean {
 }
 
 function extensionFromContentType(contentType: string): string {
-  return contentType.split('/')[1] || 'jpg'
+  const subtype = contentType.split(';')[0]?.split('/')[1]?.trim().toLowerCase()
+  if (!subtype) return 'jpg'
+  if (subtype === 'svg+xml') return 'svg'
+  const base = subtype.split('+')[0]?.replace(/[^a-z0-9]/g, '') ?? ''
+  return base.length > 0 && base.length <= 10 ? base : 'jpg'
 }
 
 export type BulkScheduleResult = {
@@ -86,14 +90,11 @@ export class BulkSchedulerService {
           if (post.mediaAssets && post.mediaAssets.length > 0) {
             for (const mediaAsset of post.mediaAssets) {
               if (mediaAsset.startsWith('http')) {
-                try {
-                  const asset = await this.downloadAndCreateAsset(mediaAsset, businessId, userId)
-                  if (asset) {
-                    assetIds.push(asset.id)
-                  }
-                } catch (error) {
-                  log.warn({ message: `Failed to download image from ${mediaAsset}:`, error: String(error) })
+                const asset = await this.downloadAndCreateAsset(mediaAsset, businessId, userId)
+                if (!asset) {
+                  throw new Error(`Row ${index + 1}: Failed to download image ${mediaAsset}`)
                 }
+                assetIds.push(asset.id)
               } else {
                 assetIds.push(mediaAsset)
               }

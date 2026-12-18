@@ -1,7 +1,6 @@
 import { assetService } from '#layers/BaseShared/server/services/asset.service';
 import { auth } from '#layers/BaseAuth/lib/auth';
-import { getFileFromAsset } from '#layers/BaseShared/server/utils/asset-utils'
-import { unlink } from 'fs/promises'
+import { deleteAssetBlob } from '#layers/BaseShared/server/utils/asset-utils'
 
 export default defineEventHandler(async (event) => {
   const log = useLogger(event)
@@ -42,8 +41,7 @@ export default defineEventHandler(async (event) => {
     // Best-effort cleanup of the stored file
     if (result.data?.url) {
       try {
-        const filePath = getFileFromAsset(result.data)
-        await unlink(filePath)
+        await deleteAssetBlob(result.data)
       } catch (fileError) {
         log.warn('Failed to remove stored file', { assetId, error: fileError })
       }

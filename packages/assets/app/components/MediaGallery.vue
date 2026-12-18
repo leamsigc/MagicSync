@@ -327,7 +327,7 @@ const handleMoveSelected = () => {
 const handleOpedEditModal = (asset: Asset) => {
   router.push({
     path: '/tools/image-editor',
-    query: { imageId: asset.filename }
+    query: { imageId: asset.id }
   })
 }
 

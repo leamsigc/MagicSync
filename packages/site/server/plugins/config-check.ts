@@ -26,6 +26,8 @@ function isWeakSecret(key: string): boolean {
 }
 
 export default defineNitroPlugin(() => {
+  if (import.meta.prerender) return
+
   const log = createLogger()
   const production = process.env.NODE_ENV === 'production'
 

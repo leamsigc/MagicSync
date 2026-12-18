@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 /**
@@ -14,6 +14,7 @@ import { join } from 'node:path'
 export interface AssetBlobStore {
   put(key: string, body: Buffer, contentType: string): Promise<{ url: string }>
   get(key: string): Promise<Buffer>
+  delete(key: string): Promise<void>
 }
 
 export const ASSET_KEY_PREFIX = 'userFiles'
@@ -50,6 +51,11 @@ class LocalAssetBlobStore implements AssetBlobStore {
   async get(key: string): Promise<Buffer> {
     const { userId, filename } = splitKey(key)
     return readFile(join(this.dir(userId), filename))
+  }
+
+  async delete(key: string): Promise<void> {
+    const { userId, filename } = splitKey(key)
+    await rm(join(this.dir(userId), filename), { force: true })
   }
 }
 
@@ -88,6 +94,10 @@ class S3AssetBlobStore implements AssetBlobStore {
       endpoint: this.config.endpoint,
       region: this.config.region,
       forcePathStyle: true,
+      // R2, MinIO and Backblaze reject the newer default CRC32 checksum
+      // headers AWS S3 added; only send them when an operation requires it.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
       credentials: {
         accessKeyId: this.config.accessKeyId,
         secretAccessKey: this.config.secretAccessKey,
@@ -124,6 +134,15 @@ class S3AssetBlobStore implements AssetBlobStore {
     })) as { Body?: { transformToByteArray(): Promise<Uint8Array> } }
     if (!result.Body) throw new Error(`Asset blob not found: ${key}`)
     return Buffer.from(await result.Body.transformToByteArray())
+  }
+
+  async delete(key: string): Promise<void> {
+    const sdk = await import(/* @vite-ignore */ S3_SDK_MODULE)
+    const client = await this.s3Client()
+    await client.send(new sdk.DeleteObjectCommand({
+      Bucket: this.config.bucket,
+      Key: key,
+    }))
   }
 }
 

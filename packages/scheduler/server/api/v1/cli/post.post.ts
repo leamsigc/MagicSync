@@ -78,70 +78,45 @@ function validatePlatformContent(platform: string, text: string, imageCount: num
 async function downloadAndCreateAssets(userId: string, businessId: string, media: ExternalPostBody['media'], log?: ReturnType<typeof useLogger>) {
   const createdAssets: Array<{ id: string; url: string; type: string }> = []
 
-  const userFolder = `/userFiles/${userId}`
-
-  async function downloadAndStore(url: string, type: 'image' | 'video'): Promise<{ uniqueFilename: string; fileExtension: string; mimeType: string; fileSize: number } | null> {
+  async function downloadAndCreateAsset(url: string, type: 'image' | 'video'): Promise<{ id: string; url: string; type: string } | null> {
     try {
       const maxBytes = type === 'image' ? MAX_MEDIA_IMAGE_BYTES : MAX_MEDIA_VIDEO_BYTES
       const response = await safeFetch(url, { maxBytes })
       if (response.status < 200 || response.status >= 300) return null
 
-      const base64Content = response.body.toString('base64')
-
-      const fileExtension = type === 'image' ? 'jpg' : 'mp4'
+      const extension = type === 'image' ? 'jpg' : 'mp4'
       const mimeType = type === 'image' ? 'image/jpeg' : 'video/mp4'
-      const uniqueFilename = crypto.randomUUID()
-
-      const serverFile: ServerFile = {
-        name: `external_${uniqueFilename}.${fileExtension}`,
-        content: `data:${mimeType};base64,${base64Content}`,
-        size: String(response.body.byteLength),
-        type: mimeType,
-        lastModified: String(Date.now()),
+      const result = await assetService.createFromBuffer(userId, {
+        buffer: response.body,
+        originalName: `external-${type}.${extension}`,
+        mimeType,
+        businessId,
+        metadata: {
+          source: 'external',
+          originalUrl: url,
+        },
+      })
+      if (!result.success || !result.data) {
+        log?.error(`Failed to create ${type} asset:`, url, result.error)
+        return null
       }
-
-      await storeFileLocally(serverFile, uniqueFilename, userFolder)
-
-      return { uniqueFilename, fileExtension, mimeType, fileSize: response.body.byteLength }
+      return { id: result.data.id, url: result.data.url, type }
     } catch (error) {
       log?.error(`Failed to download ${type}:`, url, error)
       return null
     }
   }
 
-  async function processMedia(url: string, type: 'image' | 'video'): Promise<void> {
-    const stored = await downloadAndStore(url, type)
-    if (!stored) return
-
-    const fileUrl = `/api/v1/assets/serve/${stored.uniqueFilename}.${stored.fileExtension}`
-
-    const result = await assetService.create(userId, {
-      businessId,
-      filename: stored.uniqueFilename,
-      originalName: `external_${stored.uniqueFilename}.${stored.fileExtension}`,
-      mimeType: stored.mimeType,
-      size: stored.fileSize,
-      url: fileUrl,
-      metadata: {
-        source: 'external',
-        originalUrl: url,
-        storedPath: `${userFolder}/${stored.uniqueFilename}.${stored.fileExtension}`,
-      },
-    })
-
-    if (result.success && result.data) {
-      createdAssets.push({ id: result.data.id, url: result.data.url, type })
-    }
-  }
-
   if (media?.image && media.image.length > 0) {
     for (const imageUrl of media.image) {
-      await processMedia(imageUrl, 'image')
+      const asset = await downloadAndCreateAsset(imageUrl, 'image')
+      if (asset) createdAssets.push(asset)
     }
   }
 
   if (media?.video) {
-    await processMedia(media.video, 'video')
+    const asset = await downloadAndCreateAsset(media.video, 'video')
+    if (asset) createdAssets.push(asset)
   }
 
   return createdAssets

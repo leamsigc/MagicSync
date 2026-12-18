@@ -1,6 +1,6 @@
-import { assetService } from '#layers/BaseAssets/server/services/asset.service'
+import { assetService } from '#layers/BaseShared/server/services/asset.service'
+import { businessAccessService } from '#layers/BaseDB/server/services/business-access.service'
 import { safeFetch } from '#layers/BaseShared/server/utils/ssrf'
-import { type ServerFile } from 'nuxt-file-storage'
 
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024
 const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp'])
@@ -39,7 +39,7 @@ export default defineEventHandler(async (event) => {
   try {
     const user = await checkUserIsLogin(event)
     log.set({ userId: user.id })
-    const { photos } = await readBody<{ photos: PexelsPhoto[] }>(event)
+    const { photos, businessId } = await readBody<{ photos: PexelsPhoto[]; businessId?: string }>(event)
     log.set({ photosCount: photos?.length || 0 })
 
     if (!photos || photos.length === 0) {
@@ -50,8 +50,14 @@ export default defineEventHandler(async (event) => {
       })
     }
 
+    if (businessId) {
+      const access = await businessAccessService.resolve(user.id, businessId, event)
+      if (!access.success) {
+        throw createError({ statusCode: 403, statusMessage: 'You do not have access to this business' })
+      }
+    }
+
     const uploadedAssets = []
-    const userFolder = `/userFiles/${user.id}`
 
     for (const photo of photos) {
       try {
@@ -62,44 +68,21 @@ export default defineEventHandler(async (event) => {
         const buffer = response.body
 
         const fileExtension = safeImageExtension(photo.src.original)
-        const uniqueFilename = crypto.randomUUID()
-        const fullFilename = `${uniqueFilename}.${fileExtension}`
+        const mimeType = fileExtension === 'jpg' ? 'image/jpeg' : `image/${fileExtension}`
 
-        // Mimic ServerFile structure for storeFileLocally
-        const serverFile: ServerFile = {
-          name: fullFilename,
-          type: `image/${fileExtension}`,
-          size: buffer.length,
-          tempFilePath: '',
-          content: `data:image/${fileExtension};base64,${buffer.toString('base64')}`,
-        }
-
-
-        const storedFile = await storeFileLocally(
-          serverFile,
-          uniqueFilename,
-          userFolder,
-        )
-        const fileUrl = `/api/v1/assets/serve/${uniqueFilename}.${fileExtension}`
-
-        const assetData = {
-          filename: uniqueFilename,
+        const result = await assetService.createFromBuffer(user.id, {
+          buffer,
+          businessId,
           originalName: photo.alt || `pexels-photo-${photo.id}`,
-          mimeType: `image/${fileExtension}`,
-          size: buffer.length,
-          url: fileUrl,
+          mimeType,
           metadata: {
-            uploadedAt: new Date().toISOString(),
             originalSource: 'Pexels',
             pexelPhotoId: photo.id,
             photographer: photo.photographer,
-            storedPath: storedFile,
           },
-        }
+        })
 
-        const result = await assetService.create(user.id, assetData)
-
-        if (result.success) {
+        if (result.success && result.data) {
           uploadedAssets.push(result.data)
         }
       } catch (fileError) {

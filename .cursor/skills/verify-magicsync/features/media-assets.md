@@ -136,13 +136,20 @@ file.
   `packages/assets/server/api/v1/assets/serve/[filename].get.ts` splits the URL
   filename on its first dot and looks the row up by the id before the extension,
   so a proof that joins `storedPath` onto the mount finds nothing.
-- **Object storage is opt-in and greenfield.** An `AssetBlobStore` interface with
-  `put` and `get` sits inside the single write funnel. `LocalAssetBlobStore` is
-  the default and byte-identical to the previous behaviour, and
-  `S3AssetBlobStore` covers AWS S3, Cloudflare R2, MinIO and Backblaze B2 behind
-  one adapter. Switch it with `NUXT_ASSET_STORAGE_DRIVER` (default `local`) plus
+- **Object storage is opt-in; local mount is the default.** An
+  `AssetBlobStore` interface with `put`, `get` and `delete` sits inside the
+  single write funnel. `LocalAssetBlobStore` is the default (byte-identical to
+  the previous behaviour), and `S3AssetBlobStore` covers AWS S3, Cloudflare R2,
+  MinIO and Backblaze B2 behind one adapter using `forcePathStyle` plus
+  `WHEN_REQUIRED` checksums for provider compatibility. Switch it with
+  `NUXT_ASSET_STORAGE_DRIVER` (default `local`) plus
   `NUXT_ASSET_STORAGE_S3_ENDPOINT`, `_S3_REGION`, `_S3_BUCKET`,
   `_S3_ACCESS_KEY_ID`, `_S3_SECRET_ACCESS_KEY` and the optional
-  `_S3_PUBLIC_BASE_URL`.
-- **`serve/[...path].get.ts` has no remote backend and no ownership check, on
-  purpose.** Do not add either during a drive. Report it as a finding instead.
+  `_S3_PUBLIC_BASE_URL`. Serve/public routes, deletes and publishing plugins all
+  read bytes through the same driver; private buckets need a public URL/CDN
+  until presigning exists.
+- **`serve/[...path].get.ts` requires a signed-in owner and a bare filename.**
+  It reads the owner's blob via the same driver as `serve/[filename].get.ts`.
+- **Never resurrect `nuxt-file-storage` / `storeFileLocally`.** The module is
+  local-only and its injected auto-imports were absent from the Nitro v3
+  production bundle (dev worked, production crashed with `ReferenceError`).

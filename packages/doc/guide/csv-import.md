@@ -32,4 +32,4 @@ Navigate to the **Bulk Scheduler > CSV Import** page and drag-and-drop your `.cs
 Before finalizing, you can see a preview of all posts. The system will highlight any validation issues (e.g., post length limits for X/Twitter). Click **Import & Schedule** to finish.
 
 ## Error Handling
-If some rows fail during the import (e.g., an invalid image URL), the system will notify you with a **Partial Success** warning. You can find the specific error details in your **Notifications** panel.
+If some rows fail validation (e.g., missing content or an invalid URL format), the import is rejected and the response lists the validation errors. If a row's `image_url` is valid but cannot be downloaded, the import fails with `Row N: Failed to download image <url>` and no posts are created without their media. Check the response details and your **Notifications** panel for any partial-save issues.

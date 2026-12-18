@@ -31,6 +31,7 @@ const $emit = defineEmits<{
 const { t } = useI18n({ useScope: 'local' })
 const toast = useToast()
 const isDownloading = ref(false)
+const activeBusinessId = useState<string | undefined>('business:id')
 
 const handleSearch = () => {
   searchPhotos(query.value)
@@ -42,7 +43,7 @@ const handleUseSelectedImages = async () => {
   try {
     const response = await $fetch<DownloadPexelImagesResponse>('/api/v1/assets/pexel/download', {
       method: 'POST',
-      body: { photos: selectedPhotos.value },
+      body: { photos: selectedPhotos.value, businessId: activeBusinessId.value || undefined },
     })
     if (response.success) {
       toast.add({

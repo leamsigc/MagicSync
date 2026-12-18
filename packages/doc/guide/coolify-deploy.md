@@ -125,6 +125,7 @@ services:
       - db
     environment:
       - NUXT_HOST=0.0.0.0
+      - DB_MIGRATE_ON_BOOT=1
     volumes:
       - uploads:/usr/app/upload/files
 
@@ -195,6 +196,7 @@ JWT=<generate-with-openssl-rand-hex-32>
 SQLD_AUTH_JWT_KEY=<generate-with-openssl-rand-hex-32>
 NUXT_TURSO_DATABASE_URL=http://db:8080
 NUXT_TURSO_AUTH_TOKEN=<same-as-JWT>
+DB_MIGRATE_ON_BOOT=1
 
 # ============================================================
 # AGENT RUNTIME (in-process pi SDK)
@@ -219,7 +221,17 @@ PYTHON_TOOLS_TOKEN=<optional-bearer-token>
 # ============================================================
 # FILE STORAGE
 # ============================================================
+# Local storage is the default. Set NUXT_ASSET_STORAGE_DRIVER=s3 to use an
+# S3-compatible bucket (AWS S3, Cloudflare R2, MinIO, Backblaze B2, ...)
+# instead of the local mount:
 NUXT_FILE_STORAGE_MOUNT=./upload/files
+# NUXT_ASSET_STORAGE_DRIVER=s3
+# NUXT_ASSET_STORAGE_S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+# NUXT_ASSET_STORAGE_S3_REGION=auto
+# NUXT_ASSET_STORAGE_S3_BUCKET=<bucket-name>
+# NUXT_ASSET_STORAGE_S3_ACCESS_KEY_ID=<access-key-id>
+# NUXT_ASSET_STORAGE_S3_SECRET_ACCESS_KEY=<secret-access-key>
+# NUXT_ASSET_STORAGE_S3_PUBLIC_BASE_URL=https://assets.example.com
 
 # ============================================================
 # EMAIL (Mailgun)

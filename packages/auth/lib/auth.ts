@@ -212,10 +212,12 @@ export const auth = betterAuth({
   trustedOrigins: (() => {
     const baseUrl = process.env.NUXT_BETTER_AUTH_URL
     if (!baseUrl) {
-      if (process.env.NODE_ENV === 'production') {
+      if (process.env.NODE_ENV === 'production' && !import.meta.prerender) {
         throw new Error('[auth] NUXT_BETTER_AUTH_URL is required in production — cannot use insecure fallback')
       }
-      console.warn('[auth] NUXT_BETTER_AUTH_URL not set — using http://localhost:3000 (dev only)')
+      if (!import.meta.prerender) {
+        console.warn('[auth] NUXT_BETTER_AUTH_URL not set — using http://localhost:3000 (dev only)')
+      }
       return ['http://localhost:3000']
     }
     return [baseUrl]

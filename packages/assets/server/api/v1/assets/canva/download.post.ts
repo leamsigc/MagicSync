@@ -1,6 +1,7 @@
 
 
 import { createAssetFromBuffer } from '#layers/BaseShared/server/utils/asset-utils'
+import { businessAccessService } from '#layers/BaseDB/server/services/business-access.service'
 
 interface CanvaAssetItem {
   id: string
@@ -17,7 +18,7 @@ export default defineEventHandler(async (event) => {
     const user = await checkUserIsLogin(event)
     log.set({ userId: user.id })
 
-    const { assets: canvaAssets } = await readBody<{ assets: CanvaAssetItem[] }>(event)
+    const { assets: canvaAssets, businessId } = await readBody<{ assets: CanvaAssetItem[]; businessId?: string }>(event)
     log.set({ assetsCount: canvaAssets?.length || 0 })
 
     if (!canvaAssets || canvaAssets.length === 0) {
@@ -26,6 +27,13 @@ export default defineEventHandler(async (event) => {
         statusCode: 400,
         statusMessage: 'No assets provided for download.',
       })
+    }
+
+    if (businessId) {
+      const access = await businessAccessService.resolve(user.id, businessId, event)
+      if (!access.success) {
+        throw createError({ statusCode: 403, statusMessage: 'You do not have access to this business' })
+      }
     }
 
     const canvaToken = await getCanvaToken(user.id)
@@ -60,7 +68,7 @@ export default defineEventHandler(async (event) => {
           asset.name || `canva-asset-${asset.id}`,
           mimeType,
           user.id,
-          undefined,
+          businessId,
           {
             originalSource: 'Canva',
             canvaAssetId: asset.id,

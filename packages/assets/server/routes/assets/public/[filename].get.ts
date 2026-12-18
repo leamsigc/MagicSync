@@ -1,6 +1,6 @@
-import { promises as fs } from 'node:fs'
-import { basename, resolve, sep } from 'node:path'
+import { basename } from 'node:path'
 import { assetService } from '#layers/BaseShared/server/services/asset.service'
+import { assetBlobKey, useAssetBlobStore } from '#layers/BaseShared/server/services/asset-blob-store'
 
 /**
  * Public asset delivery.
@@ -43,14 +43,7 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 403, statusMessage: 'Access denied - Asset is not public' })
     }
 
-    const fileStorageMount = process.env.NUXT_FILE_STORAGE_MOUNT || './upload/files'
-    const ownerFolder = resolve(process.cwd(), fileStorageMount, 'userFiles', asset.userId)
-    const filePath = resolve(ownerFolder, filename)
-    if (!filePath.startsWith(`${ownerFolder}${sep}`)) {
-      throw createError({ statusCode: 400, statusMessage: 'Invalid file path' })
-    }
-
-    const fileContent = await fs.readFile(filePath)
+    const fileContent = await useAssetBlobStore().get(assetBlobKey(asset.userId, filename))
     const extension = filename.split('.').pop()?.toLowerCase() ?? ''
     const inline = INLINE_SAFE_EXTENSIONS.has(extension)
 

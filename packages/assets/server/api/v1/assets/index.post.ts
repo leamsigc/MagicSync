@@ -30,7 +30,6 @@ const ALLOWED_EXTENSIONS = new Set(Object.keys(MIME_BY_EXTENSION))
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024
 const MAX_VIDEO_BYTES = 250 * 1024 * 1024
 const MAX_FILES_PER_REQUEST = 20
-const SAFE_STORED_FILENAME = /^[A-Za-z0-9._-]{1,128}$/
 
 const VIDEO_EXTENSIONS = new Set(['mp4', 'webm', 'mov', 'avi', 'mkv'])
 
@@ -150,23 +149,20 @@ export default defineEventHandler(async (event) => {
         }
       }
     } else {
-      // JSON payload — two supported shapes:
-      //  1. URL import:      { url: 'https://...', filename?, originalName?, businessId? }  (uploadFromUrl)
-      //  2. Direct metadata: { filename, originalName, mimeType, size, url, businessId? }    (createAsset)
+      // JSON payload — URL import only:
+      //   { url: 'https://...', filename?, originalName?, businessId? }  (uploadFromUrl)
       const body = await readBody<{
         url?: string
         filename?: string
         originalName?: string
-        mimeType?: string
-        size?: number
         businessId?: string
       }>(event)
 
-      if (!body || (!body.url && !body.filename)) {
-        log.error('No files uploaded', {})
+      if (!body?.url || !/^https?:\/\//i.test(body.url)) {
+        log.error('Invalid upload payload', {})
         throw createError({
           statusCode: 400,
-          statusMessage: 'No files uploaded'
+          statusMessage: 'Invalid upload payload'
         })
       }
 
@@ -177,79 +173,49 @@ export default defineEventHandler(async (event) => {
         }
       }
 
-      if (body.url && /^https?:\/\//i.test(body.url)) {
-        const urlFilename = body.filename || body.originalName || body.url.split('/').pop() || 'downloaded-asset'
-        const fileExtension = safeExtension(urlFilename)
-        if (!fileExtension) {
-          throw createError({ statusCode: 415, statusMessage: 'Unsupported file extension' })
-        }
-        const uniqueFilename = crypto.randomUUID()
-        const fullFilename = `${uniqueFilename}.${fileExtension}`
+      const urlFilename = body.filename || body.originalName || body.url.split('/').pop() || 'downloaded-asset'
+      const fileExtension = safeExtension(urlFilename)
+      if (!fileExtension) {
+        throw createError({ statusCode: 415, statusMessage: 'Unsupported file extension' })
+      }
+      const uniqueFilename = crypto.randomUUID()
+      const fullFilename = `${uniqueFilename}.${fileExtension}`
 
-        const remoteResponse = await safeFetch(body.url, {
-          maxBytes: maxBytesFor(fileExtension),
-          timeoutMs: 20_000,
-        })
-        if (remoteResponse.status < 200 || remoteResponse.status >= 300) {
-          throw createError({ statusCode: 502, statusMessage: 'Failed to fetch remote file' })
-        }
-        const buffer = remoteResponse.body
-        const mimeType = getMimeFromFilename(fullFilename)
+      const remoteResponse = await safeFetch(body.url, {
+        maxBytes: maxBytesFor(fileExtension),
+        timeoutMs: 20_000,
+      })
+      if (remoteResponse.status < 200 || remoteResponse.status >= 300) {
+        throw createError({ statusCode: 502, statusMessage: 'Failed to fetch remote file' })
+      }
+      const buffer = remoteResponse.body
+      const mimeType = getMimeFromFilename(fullFilename)
 
-        const { url: fileUrl } = await useAssetBlobStore().put(
-          assetBlobKey(user.id, fullFilename),
-          buffer,
-          mimeType,
-        )
+      const { url: fileUrl } = await useAssetBlobStore().put(
+        assetBlobKey(user.id, fullFilename),
+        buffer,
+        mimeType,
+      )
 
-        const assetData = {
-          businessId: body.businessId,
-          filename: uniqueFilename,
-          originalName: urlFilename,
-          mimeType,
-          size: buffer.length,
-          url: fileUrl,
-          metadata: {
-            uploadedAt: dayjs().toDate(),
-            originalSize: buffer.length,
-            storedPath: fullFilename,
-            sourceUrl: body.url
-          }
+      const assetData = {
+        businessId: body.businessId,
+        filename: uniqueFilename,
+        originalName: urlFilename,
+        mimeType,
+        size: buffer.length,
+        url: fileUrl,
+        metadata: {
+          uploadedAt: dayjs().toDate(),
+          originalSize: buffer.length,
+          storedPath: fullFilename,
+          sourceUrl: body.url
         }
+      }
 
-        const result = await assetService.create(user.id, assetData)
+      const result = await assetService.create(user.id, assetData)
 
-        if (result.success) {
-          uploadedAssets.push(result.data)
-        }
-      } else if (body.filename && body.originalName && body.mimeType && body.url) {
-        if (!SAFE_STORED_FILENAME.test(body.filename)) {
-          throw createError({ statusCode: 400, statusMessage: 'Invalid filename' })
-        }
-        if (!/^https?:\/\//i.test(body.url)) {
-          throw createError({ statusCode: 400, statusMessage: 'Invalid asset URL' })
-        }
-        const result = await assetService.create(user.id, {
-          businessId: body.businessId,
-          filename: body.filename,
-          originalName: body.originalName,
-          mimeType: MIME_BY_EXTENSION[body.filename.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/octet-stream',
-          size: body.size ?? 0,
-          url: body.url,
-          metadata: {
-            uploadedAt: dayjs().toDate()
-          }
-        })
-
-        if (result.success) {
-          uploadedAssets.push(result.data)
-        }
-      } else {
-        log.error('Invalid upload payload', {})
-        throw createError({
-          statusCode: 400,
-          statusMessage: 'Invalid upload payload'
-        })
+      if (result.success) {
+        uploadedAssets.push(result.data)
       }
     }
 

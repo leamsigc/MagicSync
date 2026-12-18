@@ -29,6 +29,7 @@ export const useCanva = () => {
   const nextPageToken = ref<string | undefined>(undefined)
   const query = ref('')
   const pageSize = ref(15)
+  const activeBusinessId = useState<string | undefined>('business:id')
 
   const toast = useToast()
 
@@ -101,7 +102,7 @@ export const useCanva = () => {
     try {
       const response = await $fetch<DownloadCanvaResponse>('/api/v1/assets/canva/download', {
         method: 'POST',
-        body: { assets: selectedAssets.value },
+        body: { assets: selectedAssets.value, businessId: activeBusinessId.value || undefined },
       })
       if (!response.success) {
         throw new Error(response.message || 'Failed to download assets')

@@ -50,6 +50,14 @@ export type AssetFromBase64Input = {
   originalName?: string;
 };
 
+export type AssetFromBufferInput = {
+  buffer: Buffer;
+  mimeType?: string;
+  businessId?: string;
+  originalName?: string;
+  metadata?: Record<string, unknown>;
+};
+
 const MIME_BY_EXTENSION: Record<string, string> = {
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
@@ -71,9 +79,18 @@ function mimeFromFilename(filename: string): string {
   return MIME_BY_EXTENSION[ext] || 'application/octet-stream';
 }
 
-function extFromMime(mimeType: string): string {
-  const entry = Object.entries(MIME_BY_EXTENSION).find(([, mime]) => mime === mimeType);
+function extFromMime(mimeType?: string): string {
+  const normalized = mimeType?.split(';')[0]?.trim().toLowerCase() ?? '';
+  const entry = Object.entries(MIME_BY_EXTENSION).find(([, mime]) => mime === normalized);
   return entry ? entry[0] as string : 'bin';
+}
+
+function extensionForBuffer(originalName: string, mimeType: string): string {
+  const candidate = originalName.includes('.')
+    ? originalName.split('.').pop()?.trim().toLowerCase()
+    : undefined;
+  if (candidate && /^[a-z0-9]{1,10}$/.test(candidate)) return candidate;
+  return extFromMime(mimeType);
 }
 
 export type FileUploadOptions = {
@@ -252,6 +269,7 @@ export class AssetService {
       if (error instanceof ValidationError) {
         return { success: false, error: error.message, code: error.code };
       }
+      log.error({ message: 'assetService.create failed', error: String(error) });
       return { success: false, error: 'Failed to create asset' };
     }
   }
@@ -650,6 +668,30 @@ export class AssetService {
     } catch (error) {
       log.error({ message: 'assetService.createFromBase64 failed', error: String(error) });
       return { success: false, error: 'Failed to create asset from inline image' };
+    }
+  }
+
+  async createFromBuffer(
+    userId: string,
+    input: AssetFromBufferInput,
+  ): Promise<ServiceResponse<Asset>> {
+    try {
+      if (!input.buffer || input.buffer.length === 0) {
+        return { success: false, error: 'File is empty' };
+      }
+      const mimeType = (input.mimeType?.split(';')[0] || 'application/octet-stream').trim().toLowerCase();
+      const originalName = input.originalName?.trim() || `upload.${extFromMime(mimeType)}`;
+      const ext = extensionForBuffer(originalName, mimeType);
+      return await this.storeBuffer(userId, input.buffer, {
+        originalName,
+        ext,
+        mimeType,
+        businessId: input.businessId,
+        metadata: input.metadata,
+      });
+    } catch (error) {
+      log.error({ message: 'assetService.createFromBuffer failed', error: String(error) });
+      return { success: false, error: 'Failed to create asset from buffer' };
     }
   }
 

@@ -71,3 +71,4 @@ Lookup table for all pattern files in this directory. Check here before starting
 | [dashboard-sidebar-collapse.md](dashboard-sidebar-collapse.md) | Nuxt UI dashboard sidebar collapse/expand control — mobile drawer toggle vs desktop collapse toggle |
 | [business-team-members.md](business-team-members.md) | Business team members + invitations on the better-auth organization plugin, with the owner/member-only role policy |
 | [motion-design-video.md](motion-design-video.md) | Producing a deterministic motion-design MP4 — HTML/WAAPI scene, Playwright frame capture piped to ffmpeg, synthesised audio bed |
+| [asset-blob-store.md](asset-blob-store.md) | Production-only Nuxt/Nitro asset failures, prerender env guards, and local/S3-compatible `AssetBlobStore` wiring |

@@ -1,6 +1,7 @@
 
 
 import { createAssetFromBuffer } from '#layers/BaseShared/server/utils/asset-utils'
+import { businessAccessService } from '#layers/BaseDB/server/services/business-access.service'
 
 interface GoogleDriveFileItem {
   id: string
@@ -19,7 +20,7 @@ export default defineEventHandler(async (event) => {
     const user = await checkUserIsLogin(event)
     log.set({ userId: user.id })
 
-    const { files } = await readBody<{ files: GoogleDriveFileItem[] }>(event)
+    const { files, businessId } = await readBody<{ files: GoogleDriveFileItem[]; businessId?: string }>(event)
     log.set({ filesCount: files?.length || 0 })
 
     if (!files || files.length === 0) {
@@ -28,6 +29,13 @@ export default defineEventHandler(async (event) => {
         statusCode: 400,
         statusMessage: 'No files provided for download.',
       })
+    }
+
+    if (businessId) {
+      const access = await businessAccessService.resolve(user.id, businessId, event)
+      if (!access.success) {
+        throw createError({ statusCode: 403, statusMessage: 'You do not have access to this business' })
+      }
     }
 
     const accessToken = await getGoogleDriveToken(user.id, useAuthApi(event).headers())
@@ -73,7 +81,7 @@ export default defineEventHandler(async (event) => {
           file.name,
           actualMimeType,
           user.id,
-          undefined,
+          businessId,
           {
             originalSource: 'Google Drive',
             googleDriveFileId: file.id,

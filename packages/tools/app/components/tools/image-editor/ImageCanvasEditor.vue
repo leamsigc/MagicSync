@@ -96,17 +96,18 @@ onMounted(async () => {
   // Note: the AI model preload lives in ImageEditorProperties (single
   // idempotent start()) — the status pill below reflects shared state.
 
-  // Handle query param image
+  // Handle query param image — asset id (MediaGallery deep link)
   const imageId = route.query.imageId as string;
   if (imageId) {
     try {
-      const url = `/api/v1/assets/serve/${imageId}.png`;
-      // We can directly add it via URL
-      // But checking validity first is good practice
+      const assetResponse = await $fetch<{ success?: boolean; data?: { url?: string } }>(
+        `/api/v1/assets/${encodeURIComponent(imageId)}`,
+      );
+      const url = assetResponse?.data?.url;
+      if (!url) throw new Error('Asset not found');
       const response = await fetch(url);
-      if (response.ok) {
-        editor.value?.addImageLayerFromUrl(url);
-      }
+      if (!response.ok) throw new Error('Failed to load asset');
+      editor.value?.addImageLayerFromUrl(url);
     } catch {
       showImageLoadFailed();
     }

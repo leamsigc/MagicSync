@@ -1,5 +1,3 @@
-import { writeFile, mkdir } from 'node:fs/promises'
-import { join } from 'node:path'
 import { carouselService } from '#layers/BaseDB/server/services/carousel.service'
 import type { CarouselPalette, CarouselSlideData } from '#layers/BaseDB/server/services/carousel.service'
 import { assetService } from '#layers/BaseShared/server/services/asset.service'
@@ -19,8 +17,6 @@ import { orThrow } from './service-result'
  * agent finalizes via update-post (caption + schedule). Drafts never publish
  * on their own: creation alone does not trigger the scheduler.
  */
-
-const FILE_STORAGE_MOUNT = process.env.NUXT_FILE_STORAGE_MOUNT || './upload/files'
 
 export interface ExportDraftRequest {
   userId: string
@@ -48,7 +44,6 @@ async function renderSlideAsset(
   index: number,
   userId: string,
   businessId: string,
-  dir: string,
 ): Promise<ServiceResponse<string>> {
   try {
     const slide = deck.slides[index]
@@ -62,15 +57,11 @@ async function renderSlideAsset(
     )
     const scene = slideToFabricScene(layers, { width: 1080, height: 1350, palette: deck.palette })
     const rendered = await renderSceneToPng({ width: 1080, height: 1350, objects: scene.objects })
-    const filename = `${crypto.randomUUID()}.png`
-    await writeFile(join(dir, filename), rendered.png)
-    const asset = await assetService.create(userId, {
+    const asset = await assetService.createFromBuffer(userId, {
+      buffer: rendered.png,
       businessId,
-      filename: filename.replace(/\.png$/, ''),
       originalName: `carousel-slide-${index + 1}.png`,
       mimeType: 'image/png',
-      size: rendered.png.length,
-      url: `/api/v1/assets/serve/${filename}`,
       metadata: { width: 1080, height: 1350, carouselId: deck.id },
     })
     if (!asset.success || !asset.data) {
@@ -84,10 +75,8 @@ async function renderSlideAsset(
 
 export async function exportCarouselToDraft(request: ExportDraftRequest): Promise<ServiceResponse<ExportDraftResult>> {
   try {
-    const dir = join(process.cwd(), FILE_STORAGE_MOUNT, 'userFiles', request.userId)
-    await mkdir(dir, { recursive: true })
     const loaded = orThrow(await loadExportableDeck(request.userId, request.carouselId), 'Carousel not found')
-    const rendered = orThrow(await renderAllSlides(loaded, request.userId, request.businessId, dir), 'Failed to render slides')
+    const rendered = orThrow(await renderAllSlides(loaded, request.userId, request.businessId), 'Failed to render slides')
     const drafted = orThrow(await createDraftPost(loaded, request, rendered), 'Failed to create draft post')
     return { success: true, data: { assetIds: rendered, draftPostId: drafted, slideCount: loaded.slides.length } }
   } catch (error) {
@@ -110,11 +99,10 @@ async function renderAllSlides(
   deck: ExportableDeck,
   userId: string,
   businessId: string,
-  dir: string,
 ): Promise<ServiceResponse<string[]>> {
   const assetIds: string[] = []
   for (let index = 0; index < deck.slides.length; index++) {
-    const rendered = await renderSlideAsset(deck, index, userId, businessId, dir)
+    const rendered = await renderSlideAsset(deck, index, userId, businessId)
     if (!rendered.success || !rendered.data) {
       return { success: false, error: rendered.error ?? `Failed to render slide ${index + 1}` }
     }

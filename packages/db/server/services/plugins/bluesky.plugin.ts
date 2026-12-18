@@ -5,7 +5,8 @@ import type { Post, SocialMediaAccount, Asset, PlatformContentOverride } from '#
 import { AtpAgent, RichText, AppBskyFeedPost, AppBskyFeedDefs, BlobRef, AppBskyVideoDefs } from '@atproto/api';
 import type { BlueskySettings } from '#layers/BaseShared/shared/platformSettings';
 import { platformConfigurations } from '#layers/BaseShared/shared/platformConstants';
-import { promises as fs } from 'node:fs'
+import { assetStoredFilename, readAssetBlob } from '#layers/BaseShared/server/utils/asset-utils';
+import { reduceImageBuffer } from '../../../../scheduler/server/utils/ScheduleUtils';
 
 import { Buffer } from 'node:buffer';
 import { URL } from 'node:url';
@@ -464,8 +465,7 @@ export class BlueskyPlugin extends BaseSchedulerPlugin {
       // Upload images
       const images = await Promise.all(
         imageAssets.map(async (asset: Asset) => {
-          const imageUrl = getFileFromAsset(asset);
-          const { buffer, width, height } = await reduceImageBySize(imageUrl);
+          const { buffer, width, height } = await reduceImageBuffer(await readAssetBlob(asset));
           const uploaded = await this.agent.uploadBlob(buffer);
           return {
             width,
@@ -479,8 +479,12 @@ export class BlueskyPlugin extends BaseSchedulerPlugin {
       // Upload videos (only one video per post is supported by Bluesky)
       let videoEmbed: AppBskyEmbedVideo | null = null;
       if (videoAssets.length > 0 && videoAssets[0]) {
-        const videoUrl = getFileFromAsset(videoAssets[0]);
-        videoEmbed = await this.uploadVideo(this.agent, videoUrl);
+        const videoAsset = videoAssets[0];
+        videoEmbed = await this.uploadVideo(
+          this.agent,
+          await readAssetBlob(videoAsset),
+          assetStoredFilename(videoAsset),
+        );
       }
 
       // Determine embed based on media types
@@ -726,14 +730,14 @@ export class BlueskyPlugin extends BaseSchedulerPlugin {
 
   async uploadVideo(
     agent: AtpAgent,
-    videoPath: string
+    video: Buffer,
+    filename: string,
   ): Promise<AppBskyEmbedVideo> {
     const { data: serviceAuth } = await agent.com.atproto.server.getServiceAuth({
       aud: `did:web:${new URL(agent.service.toString()).host}`,
       lxm: 'com.atproto.repo.uploadBlob',
       exp: Date.now() / 1000 + 60 * 30, // 30 minutes
     });
-    const video = await fs.readFile(videoPath);
     const videoData = Buffer.from(video);
 
 
@@ -742,7 +746,7 @@ export class BlueskyPlugin extends BaseSchedulerPlugin {
       'https://video.bsky.app/xrpc/app.bsky.video.uploadVideo'
     );
     uploadUrl.searchParams.append('did', agent.session!.did);
-    uploadUrl.searchParams.append('name', videoPath.split('/').pop()!);
+    uploadUrl.searchParams.append('name', filename);
 
     const uploadResponse = await fetch(uploadUrl, {
       method: 'POST',

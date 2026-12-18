@@ -6,6 +6,8 @@ import sharp from 'sharp';
 import type { LinkedInSettings } from '#layers/BaseShared/shared/platformSettings';
 
 import { platformConfigurations } from '#layers/BaseShared/shared/platformConstants';
+import { readAssetBlob } from '#layers/BaseShared/server/utils/asset-utils';
+import { reduceImageBuffer } from '../../../../scheduler/server/utils/ScheduleUtils';
 
 type LinkedInApiComment = {
   id?: string;
@@ -163,9 +165,8 @@ export class LinkedInPlugin extends BaseSchedulerPlugin {
 
       if (imageAsset) {
         // Fetch image buffer
-        const path = getFileFromAsset(imageAsset);
-        const arrayBuffer = await reduceImageBySize(path, 8 * 1024 * 1024);
-        const imageBuffer = Buffer.from(arrayBuffer.buffer);
+        const sourceBuffer = await readAssetBlob(imageAsset);
+        const { buffer: imageBuffer } = await reduceImageBuffer(sourceBuffer, 8 * 1024 * 1024);
 
         // Upload image
         mediaUrn = await this.uploadImage(

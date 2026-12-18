@@ -15,7 +15,7 @@ import type {
 } from '#layers/BaseDB/server/services/SchedulerPost.service';
 import type { Post, Asset, PlatformContentOverride } from '#layers/BaseDB/db/schema';
 import type { SnapchatSettings } from '#layers/BaseShared/shared/platformSettings';
-import { readFile } from 'node:fs/promises';
+import { readAssetBlob } from '#layers/BaseShared/server/utils/asset-utils';
 
 /**
  * Snapchat publishing.
@@ -101,8 +101,7 @@ export class SnapchatPlugin extends BaseSchedulerPlugin {
 
   /** Upload one asset to the Marketing API and return the media id. */
   private async uploadMedia(accessToken: string, asset: Asset): Promise<string> {
-    const filePath = getFileFromAsset(asset);
-    const bytes = await readFile(filePath);
+    const bytes = await readAssetBlob(asset);
     const form = new FormData();
     form.append('file', new Blob([new Uint8Array(bytes)], { type: asset.mimeType || 'video/mp4' }), safeUploadName(asset.filename));
 

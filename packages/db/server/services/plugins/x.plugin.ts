@@ -5,7 +5,8 @@ import type { Post, PostWithAllData, SocialMediaAccount, Asset, PlatformContentO
 import { TwitterApi } from 'twitter-api-v2';
 import { platformConfigurations } from '#layers/BaseShared/shared/platformConstants';
 import type { TwitterSettings } from '#layers/BaseShared/shared/platformSettings';
-import { promises as fs } from 'node:fs'
+import { readAssetBlob } from '#layers/BaseShared/server/utils/asset-utils';
+import { reduceImageBuffer } from '../../../../scheduler/server/utils/ScheduleUtils';
 
 export class XPlugin extends BaseSchedulerPlugin {
   static readonly pluginName = 'twitter';
@@ -80,8 +81,8 @@ export class XPlugin extends BaseSchedulerPlugin {
    * Process and optimize image for X
    */
   private async processImage(asset: Asset): Promise<Buffer> {
-    const imageUrl = getFileFromAsset(asset);
-    const { buffer } = await reduceImageBySize(imageUrl, 5 * 1024); // 5MB = 5120 KB
+    const imageBuffer = await readAssetBlob(asset);
+    const { buffer } = await reduceImageBuffer(imageBuffer, 5 * 1024); // 5MB = 5120 KB
     return buffer;
   }
   private getPlatformData(postDetails: PostWithAllData, platformPost?: Record<string, unknown>) {
@@ -143,10 +144,9 @@ export class XPlugin extends BaseSchedulerPlugin {
 
         if (videoAsset) {
           // Upload video
-          const videoUrl = getFileFromAsset(videoAsset);
-          const videoResponse = await fs.readFile(videoUrl);
+          const videoResponse = await readAssetBlob(videoAsset);
 
-          const mediaId = await client.v1.uploadMedia(Buffer.from(videoResponse), {
+          const mediaId = await client.v1.uploadMedia(videoResponse, {
             mimeType: videoAsset.mimeType,
           });
 

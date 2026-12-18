@@ -4,6 +4,8 @@ import type { LinkedInSettings } from '#layers/BaseShared/shared/platformSetting
 import { platformConfigurations } from '#layers/BaseShared/shared/platformConstants';
 import { BaseSchedulerPlugin, type PluginPostDetails, type PluginSocialMediaAccount, type PostResponse, type GetCommentsResponse, type ReplyCommentResponse, type PlatformComment, type PlatformStats, type PostInsight, createPostInsightsFallback, extractExternalPostId } from '../SchedulerPost.service';
 import type { FacebookPage } from '#layers/BaseShared/server/types/facebook-pages';
+import { readAssetBlob } from '#layers/BaseShared/server/utils/asset-utils';
+import { reduceImageBuffer } from '../../../../scheduler/server/utils/ScheduleUtils';
 
 type LinkedInApiOrgElement = {
   'organizationalTarget~': {
@@ -422,9 +424,8 @@ export class LinkedInPagePlugin extends BaseSchedulerPlugin {
 
       if (imageAsset) {
         // Fetch image buffer
-        const path = getFileFromAsset(imageAsset);
-        const arrayBuffer = await reduceImageBySize(path, 8 * 1024 * 1024);
-        const imageBuffer = Buffer.from(arrayBuffer.buffer);
+        const sourceBuffer = await readAssetBlob(imageAsset);
+        const { buffer: imageBuffer } = await reduceImageBuffer(sourceBuffer, 8 * 1024 * 1024);
 
         // Upload image
         mediaUrn = await this.uploadImage(
