@@ -48,6 +48,7 @@ export default withMermaid(defineConfig({
 
     nav: [
       { text: 'Guide', link: '/guide/introduction', activeMatch: '/guide/' },
+      { text: 'MagicSync Live', link: '/guide/magicsync-live-app', activeMatch: '/guide/magicsync-live-app' },
       { text: 'Ecosystem', link: '/ecosystem/tooling', activeMatch: '/ecosystem/' },
       { text: 'Changelog', link: '/changelog' },
     ],
@@ -62,6 +63,13 @@ export default withMermaid(defineConfig({
             { text: 'For Everyone', link: '/guide/for-everyone' },
             { text: 'Installation', link: '/guide/installation' },
             { text: 'Quick Start', link: '/guide/quick-start' },
+          ],
+        },
+        {
+          text: 'MagicSync Live',
+          collapsed: false,
+          items: [
+            { text: 'App Overview, Download & Features', link: '/guide/magicsync-live-app' },
           ],
         },
         {
