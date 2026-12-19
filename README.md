@@ -82,7 +82,7 @@
 
 <div align="center" style="border: 2px solid #7c5cff; border-radius: 12px; padding: 24px; margin: 24px 0;">
 <h3>AI-native: MCP server + one-click Claude.ai connection</h3>
-<p>MagicSync exposes <strong>18 tools + 4 resources</strong> over MCP (<code>/mcp</code>). Connect <a href="https://claude.ai/">Claude.ai</a> as a custom connector and let your AI assistant create, schedule, publish and analyze posts for you — with read-only or full-access scopes, OAuth or API keys, and audit logging on every call.</p>
+<p>MagicSync exposes <strong>63 tools + 5 resources</strong> over MCP (<code>/mcp</code>). Connect <a href="https://claude.ai/">Claude.ai</a> as a custom connector and let your AI assistant create, schedule, publish and analyze posts for you — with read-only or full-access scopes, OAuth or API keys, and audit logging on every call.</p>
 <p><a href="https://magicsync.dev/app/keys">Get API keys »</a></p>
 </div>
 
@@ -141,7 +141,7 @@
 |---|---|---|---|
 | Platforms | 8 | 10 | **18** |
 | Creative tools | 2–3 | 2–3 | **10+** |
-| MCP / AI agents | No | Partial | **18 tools + 4 resources** |
+| MCP / AI agents | No | Partial | **63 tools + 5 resources** |
 | Comment to DM automation | Paid add-on | No | **Built-in, free** |
 | Self-host | No | Yes | **Yes (Docker)** |
 
@@ -232,7 +232,8 @@ MagicSync is a comprehensive social media management platform that enables you t
 - **Connect multiple platforms** — Facebook, Twitter/X, Instagram, Bluesky, LinkedIn, TikTok, YouTube, Threads, Reddit, Dribbble, WordPress and more (18 total)
 - **Schedule posts** — Plan content with a powerful calendar view (Month, Week, Day)
 - **AI-powered content generation** — Generate engaging posts using AI based on your business details
-- **AI-native with MCP** — Connect Claude.ai in one click and control MagicSync from any AI assistant via 18 tools + 4 resources
+- **AI-native with MCP** — Connect Claude.ai in one click and control MagicSync from any AI assistant via 63 tools + 5 resources
+- **Live studio** — Run a live session across Facebook, YouTube or any RTMPS destination, with unified chat and an OBS overlay
 - **Unified inbox + auto-reply** — Answer comments and DMs in one place, and turn comments into conversations automatically
 - **Analytics that learn** — Adaptive collection, cross-platform dashboard and best-time-to-post recommendations
 - **Bulk scheduling** — Create and schedule multiple posts at once across date ranges
@@ -296,6 +297,28 @@ A per-business content operating system on top of the existing Brand Playbook:
 - **RAG** — Turso-native vector search (`vector_distance_cos`) over ingested documents.
 - **Video ingestion** — pinned `yt-dlp` + `ffmpeg` in the Docker image.
 - **Tool backends** — bring your own ScrapeGraphAI key (default scraper) and, optionally, a Python tools sidecar (`packages/python-tools`) configured from AI settings.
+
+### Live Studio & Streaming
+
+`packages/live` turns a business into a live production. One session can feed several platforms at once, and the chat from every platform comes back into one stream.
+
+- **Sessions** — create, list, start and end a live session. A state machine (`created → live → ended`) rejects illegal transitions, and every call is scoped to the business.
+- **Destinations** — attach as many as you need to one session:
+  - **Facebook Live** creates the live video on the connected Page and returns the RTMPS ingest URL and stream key.
+  - **YouTube Live** creates the broadcast and stream, then returns the RTMPS ingest URL and stream key.
+  - **Custom RTMPS** accepts any ingest URL and key, so OBS, Restream, TikTok Live Studio or any other encoder can push to a platform the API does not create for you.
+  - TikTok Live creation is not exposed by TikTok's public OAuth APIs, so the API replies 501 and points you at the custom RTMPS destination.
+- **Secrets** stay server-side. Stream keys are encrypted at rest and never returned by list endpoints.
+- **Unified chat relay** polls Facebook and YouTube live comments, de-duplicates and stores them, and fans them out over SSE (`/api/v1/live/sessions/:id/chat`). Per-platform cursors persist, so a restart does not replay the whole stream.
+- **OBS chat overlay** is a token-gated browser source (`/overlay/chat/:token`). The token expires (12 hours by default, 30 days maximum), needs no login inside OBS, renders a transparent background and reconnects on its own.
+- **Auth** is the same as the rest of the API: a Better Auth session or an `x-api-key`, with org-owned keys acting as the business owner.
+
+**What it is good for**
+
+- Broadcasting one event to Facebook and YouTube at the same time.
+- Putting live comments on screen without a third-party overlay service.
+- Starting lives from automations, scripts or your AI agent with an API key.
+- Keeping stream keys out of client code and out of plaintext storage.
 
 ### Built-in Tools
 ![Image Editor](./images/Screenshot%202025-10-17%20at%2011-20-51%20Image%20Editor%20%40local-monorepo_site.png)
@@ -375,6 +398,7 @@ packages/
 ├── assets/      # Media upload & management
 ├── scheduler/   # Post scheduling & calendar
 ├── connect/     # Social platform connections + content board UI
+├── live/        # Live streaming sessions, destinations, chat relay & OBS overlay
 ├── tools/       # In-browser tools (image editor, etc.)
 ├── ai-tools/    # AI content generation + LLM/tool-backend routes
 ├── agent/       # Nuxt-native agent layer (pi SDK, tools, workflows, RAG, PII)
@@ -426,25 +450,50 @@ pnpm site:dev
 
 ## Currently Working
 
-- User registration and login
-- Assets management
-- Tools (Image Editor, Video Silence Remover)
-- Platform connections (Google, Facebook, Twitter, Instagram, Bluesky, LinkedIn, etc.)
-- Post creation with multi-platform targeting
-- Calendar view (Month, Week, Day)
-- Hover preview on scheduled posts
-- Chat templates & variable templates
-- Business profile management
-- MCP server (18 tools + 4 resources) with Claude.ai one-click connection
+**Accounts, access and business**
+- User registration and login, with admin roles
+- Business profiles with organization membership (owner and member access)
+- API keys with business scope and read-only or full MCP scopes
+- Billing and subscriptions with Stripe
+
+**Social media**
+- 18 platform connections (Facebook, Instagram, X/Twitter, LinkedIn, TikTok, YouTube, Threads, Pinterest, Reddit, Discord, Mastodon, Bluesky, Dribbble, Dev.to, WordPress, Snapchat, Google Business)
+- Post creation with per-platform overrides, multi-platform targeting and scheduling
+- Calendar views (Month, Week, Day) with hover previews on scheduled posts
+- Media library with uploads and organization
 - Unified social inbox (comments + Facebook/Instagram DMs)
 - Auto-reply comment-to-DM campaigns
 - Auto-repost rules and Bluesky grow
-- Adaptive analytics with best-time-to-post
-- Notifications (in-app + email + digest)
-- Nuxt-native agent platform: business chat (SSE), tool registry, content board kanban, trend scans, content chain with SEO/GEO/link checks
+- Adaptive analytics with best-time-to-post recommendations
+- Notifications (in-app + email + daily digest)
+
+**Live (new)**
+- Live sessions with Facebook, YouTube and custom RTMPS destinations
+- Encrypted stream keys with per-destination ingest details
+- Unified live chat relay over SSE with history and per-platform filters
+- Public OBS chat overlay with expiring tokens
+
+**Content, AI and agent**
+- AI content generation and business chat
+- Agent platform: skills, agents, knowledge base and tool registry
+- Content board kanban with the research → writer → humanizer → checks chain
 - Brand Playbook grounding (current edition only) and human-approval gates before schedule/publish
 - Turso-native RAG (ingest + vector search)
 - ScrapeGraphAI default scraper + configurable tool backends (ScrapeGraphAI key, optional Python tools sidecar)
+- MCP server (63 tools + 5 resources) with Claude.ai one-click connection
+- Chat, variable, email and image templates
+- Bulk scheduling with CSV import and AI template generation
+
+**Content Studio tools**
+- Image editor, text behind image, video cropper and video silence remover
+- Carousel creator, OG image generator, menu board and flutter clipper
+- Audio player, podcast player, audio transcription and text to speech
+- Content splitter and growth strategy tools
+
+**Platform**
+- Google Business Profile analytics and reviews
+- Admin panel (users, businesses, posts, announcements, audit log, data browser, integrations, feedback, design assets)
+- Self-hosting with Docker (SQLite or PostgreSQL)
 
 ---
 
