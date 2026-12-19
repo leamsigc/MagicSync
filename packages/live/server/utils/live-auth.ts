@@ -34,7 +34,12 @@ export async function requireLiveAuth(event: H3Event): Promise<LiveAuthContext> 
       })
     }
     const context: LiveAuthContext = {
-      userId: result.context.userId,
+      // Organization-owned API keys carry no `userId`; resolve access and
+      // attribute rows to the business owner, the same principal used by
+      // the design-route and MCP API-key auth paths. Without this fallback
+      // businessAccessService.resolve('', businessId) rejects every live
+      // call with 404 "Business not found".
+      userId: result.context.ownerUserId ?? result.context.userId,
       businessId: result.context.businessId,
       orgId: result.context.orgId,
       keyId: result.context.keyId,
