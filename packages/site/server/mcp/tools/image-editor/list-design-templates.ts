@@ -40,7 +40,7 @@ export default defineMcpTool({
       })
       const mineSummary = summary(mine)
       const publicSummary = summary(templates).filter(entry => !mineSummary.some(row => row.id === entry.id))
-      logMcpCall('list-design-templates', { userId, mine: mineSummary.length, templates: publicSummary.length })
+      await logMcpCall(mcp, 'list-design-templates', undefined, 'success', `mine=${mineSummary.length} templates=${publicSummary.length}`)
       return {
         message: `Found ${publicSummary.length} templates and ${mineSummary.length} own designs. Pass an id to get-design-template for details.`,
         templates: args.scope === 'mine' ? [] : publicSummary,

@@ -25,7 +25,7 @@ export default defineMcpTool({
       if (!isDocument(raw)) throw new Error('Template document is not a valid image-editor@1 envelope')
       const originalFields = raw.fields.length
       const document = prepareDesignDocument(raw)
-      logMcpCall('get-design-template', { userId, id: args.id })
+      await logMcpCall(mcp, 'get-design-template', args.id)
       return {
         id: found.data.id,
         title: found.data.title,

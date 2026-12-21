@@ -41,7 +41,7 @@ export default defineMcpTool({
 
       const settled = await Promise.allSettled(jobs)
       const results = settled.flatMap(entry => (entry.status === 'fulfilled' ? entry.value : []))
-      logMcpCall('search-design-stock', { userId, query: args.query, results: results.length })
+      await logMcpCall(mcp, 'search-design-stock', undefined, 'success', `query=${args.query} results=${results.length}`)
       if (results.length === 0) {
         throw new Error('No stock results (check that PEXELS/UNSPLASH keys are configured and the query is reasonable).')
       }

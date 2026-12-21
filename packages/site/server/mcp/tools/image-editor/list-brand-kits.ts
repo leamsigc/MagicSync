@@ -27,12 +27,12 @@ export default defineMcpTool({
           fonts: { heading: args.heading, body: args.body },
         })
         if (!created.success || !created.data) throw new Error(`Create failed: ${created.error}`)
-        logMcpCall('list-brand-kits(create)', { userId })
+        await logMcpCall(mcp, 'list-brand-kits(create)', created.data.id)
         return { created: true, kit: { id: created.data.id, name: created.data.name, colors: created.data.colors, fonts: created.data.fonts } }
       }
       const listed = await brandKitService.list(userId)
       if (!listed.success) throw new Error(listed.error ?? 'Failed to list kits')
-      logMcpCall('list-brand-kits', { userId, count: listed.data?.length ?? 0 })
+      await logMcpCall(mcp, 'list-brand-kits', undefined, 'success', `count=${listed.data?.length ?? 0}`)
       return {
         count: listed.data?.length ?? 0,
         kits: (listed.data ?? []).map(kit => ({ id: kit.id, name: kit.name, colors: kit.colors, fonts: kit.fonts, logoUrl: kit.logoUrl || null })),

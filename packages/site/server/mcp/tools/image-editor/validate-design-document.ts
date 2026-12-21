@@ -29,7 +29,7 @@ export default defineMcpTool({
       const { prepareDesignDocument, validateFields } = await import('#layers/BaseTools/shared/image-editor/fields')
 
       if (!isDocument(args.document)) {
-        logMcpCall('validate-design-document', { userId, valid: false })
+        await logMcpCall(mcp, 'validate-design-document', undefined, 'failure', 'valid=false')
         return { valid: false, issues: [{ code: 'schema', message: 'document.schema must be magicsync/image-editor@1 with pages[] + frame' }] }
       }
       const synced = prepareDesignDocument(args.document)
@@ -44,7 +44,7 @@ export default defineMcpTool({
           }
         }
       }
-      logMcpCall('validate-design-document', { userId, valid: issues.length === 0, issues: issues.length })
+      await logMcpCall(mcp, 'validate-design-document', undefined, 'success', `valid=${issues.length === 0} issues=${issues.length}`)
       return { valid: issues.length === 0, issues, fields: synced.fields.map(field => ({ name: field.name, property: field.targets[0]?.property ?? 'text', targets: field.targets.length })) }
     } catch (error) {
       log.error({ message: 'validate-design-document failed', error: String(error) })

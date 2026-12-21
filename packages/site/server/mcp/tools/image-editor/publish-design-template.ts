@@ -22,7 +22,7 @@ export default defineMcpTool({
       if (!result.success || !result.data) {
         throw new Error(result.error === 'Design not found' ? 'Design not found (owner only)' : `Failed: ${result.error}`)
       }
-      logMcpCall('publish-design-template', { userId, id: args.id, isPublic: args.isPublic })
+      await logMcpCall(mcp, 'publish-design-template', args.id, 'success', `isPublic=${args.isPublic}`)
       return { id: args.id, isPublic: result.data.isPublic }
     } catch (error) {
       log.error({ message: 'publish-design-template failed', error: String(error) })

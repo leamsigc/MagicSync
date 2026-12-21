@@ -28,7 +28,7 @@ export default defineMcpTool({
       const document = isDocument(raw) ? prepareDesignDocument(raw) : null
       if (!document) throw new Error('Design document is not a valid image-editor@1 envelope')
       const fields = document.fields
-      logMcpCall('list-design-variables', { userId, id: args.id, fields: fields.length })
+      await logMcpCall(mcp, 'list-design-variables', args.id, 'success', `fields=${fields.length}`)
       return {
         count: fields.length,
         autoFields: declared === 0 && fields.length > 0,

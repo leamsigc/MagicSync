@@ -25,14 +25,14 @@ export default defineMcpTool({
 
     try {
       if (args.kind === 'shapes') {
-        logMcpCall('list-design-shapes', { userId })
+        await logMcpCall(mcp, 'list-design-shapes')
         return {
           categories: SHAPE_CATEGORIES,
           shapes: SHAPE_CATALOG.map(entry => ({ id: entry.id, name: entry.name, category: entry.category, kind: entry.kind, path: entry.path ?? null, fill: entry.fill })),
         }
       }
       if (args.kind === 'fonts') {
-        logMcpCall('list-design-fonts', { userId })
+        await logMcpCall(mcp, 'list-design-fonts')
         return {
           fonts: FONT_MANIFEST.map(entry => ({ family: entry.family, category: entry.category })),
           pairs: FONT_PAIRS,
@@ -47,7 +47,7 @@ export default defineMcpTool({
       if (response.status < 200 || response.status >= 300) throw new Error('Iconify search unavailable')
       const payload = JSON.parse(String(response.body)) as { icons?: string[]; total?: number }
       const iconNames = payload.icons ?? []
-      logMcpCall('list-design-shapes(icons)', { userId, query, count: iconNames.length })
+      await logMcpCall(mcp, 'list-design-shapes(icons)', undefined, 'success', `query=${query} count=${iconNames.length}`)
       return {
         total: payload.total ?? iconNames.length,
         icons: iconNames.map(name => ({
