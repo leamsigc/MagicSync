@@ -15,6 +15,7 @@ let toolBackendsService
 let tools
 let server
 let baseUrl
+let lastAuthHeader
 
 function findTool(name) {
   const tool = tools.find(entry => entry.name === name)
@@ -32,6 +33,7 @@ before(async () => {
   ;({ createAgentToolContext } = await import('../server/agent/tool-context.ts'))
 
   server = createServer((req, res) => {
+    lastAuthHeader = req.headers.authorization
     const chunks = []
     req.on('data', chunk => chunks.push(chunk))
     req.on('end', () => {
@@ -83,6 +85,25 @@ describe('python tools proxy', () => {
     assert.equal(saved.success, true)
     const listTool = unreachable.find(tool => tool.name === 'python_tools_list')
     await assert.rejects(runTool(listTool), /PYTHON_BACKEND_UNREACHABLE/)
+  })
+
+  it('does not send deployment PYTHON_TOOLS_TOKEN to a user-supplied URL', async () => {
+    const previousToken = process.env.PYTHON_TOOLS_TOKEN
+    process.env.PYTHON_TOOLS_TOKEN = 'deployment-secret-token'
+    try {
+      const customUser = 'custom-url-no-token-user'
+      const saved = await toolBackendsService.save(customUser, { pythonBackendUrl: baseUrl })
+      assert.equal(saved.success, true)
+      const customTools = createAgentTools(createAgentToolContext({ userId: customUser, businessId: BUSINESS }))
+      const listTool = customTools.find(tool => tool.name === 'python_tools_list')
+      lastAuthHeader = undefined
+      await runTool(listTool)
+      assert.equal(lastAuthHeader, undefined)
+    }
+    finally {
+      if (previousToken === undefined) delete process.env.PYTHON_TOOLS_TOKEN
+      else process.env.PYTHON_TOOLS_TOKEN = previousToken
+    }
   })
 
   it('fails typed when no backend is configured', async () => {
