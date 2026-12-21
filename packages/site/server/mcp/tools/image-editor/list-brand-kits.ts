@@ -16,7 +16,8 @@ export default defineMcpTool({
   annotations: { readOnlyHint: false, idempotentHint: false, openWorldHint: false },
   async handler(args) {
     const mcp = requireMcp()
-    requireScope(mcp, 'full')
+    if (args.name) requireScope(mcp, 'full')
+    else requireScope(mcp, 'read')
     const userId = await resolveUserId(mcp)
 
     try {
