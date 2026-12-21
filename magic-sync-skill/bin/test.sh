@@ -6,6 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCHEDULER_DIR="$(dirname "$SCRIPT_DIR")"
 
 BASE_URL="${MAGICSYNC_BASE_URL:-http://localhost:3000}"
+BASE_URL="${BASE_URL%/}"
 CLI_ENDPOINT="$BASE_URL/api/v1/cli"
 
 RED='\033[0;31m'
@@ -15,26 +16,34 @@ BLUE='\033[0;34m'
 NC='\033[0m'
 
 print_header() {
-    echo ""
-    echo -e "${BLUE}========================================${NC}"
-    echo -e "${BLUE}$1${NC}"
-    echo -e "${BLUE}========================================${NC}"
+    echo "" >&2
+    echo -e "${BLUE}========================================${NC}" >&2
+    echo -e "${BLUE}$1${NC}" >&2
+    echo -e "${BLUE}========================================${NC}" >&2
 }
 
 print_success() {
-    echo -e "${GREEN}✓ $1${NC}"
+    echo -e "${GREEN}✓ $1${NC}" >&2
 }
 
 print_error() {
-    echo -e "${RED}✗ $1${NC}"
+    echo -e "${RED}✗ $1${NC}" >&2
 }
 
 print_warning() {
-    echo -e "${YELLOW}⚠ $1${NC}"
+    echo -e "${YELLOW}⚠ $1${NC}" >&2
 }
 
 print_info() {
-    echo -e "${BLUE}ℹ $1${NC}"
+    echo -e "${BLUE}ℹ $1${NC}" >&2
+}
+
+read_payload() {
+    if [ -n "${1:-}" ]; then
+        printf '%s' "$1"
+    elif [ ! -t 0 ]; then
+        cat
+    fi
 }
 
 usage() {
@@ -115,9 +124,20 @@ check_token() {
 
 get_default_post_body() {
     local content="${POST_CONTENT:-Test post from MagicSync CLI $(date -u +%Y-%m-%dT%H:%M:%SZ)}"
-    local scheduled=""
 
-    if [ -n "$SCHEDULE_TIME" ]; then
+    if command -v jq >/dev/null 2>&1; then
+        if [ -n "${SCHEDULE_TIME:-}" ]; then
+            jq -n --arg content "$content" --arg scheduledAt "$SCHEDULE_TIME" \
+                '{content: $content, platforms: ["twitter"], media: {image: []}, scheduledAt: $scheduledAt, commentPrompts: ["What do you think about this?"]}'
+        else
+            jq -n --arg content "$content" \
+                '{content: $content, platforms: ["twitter"], media: {image: []}, commentPrompts: ["What do you think about this?"]}'
+        fi
+        return
+    fi
+
+    local scheduled=""
+    if [ -n "${SCHEDULE_TIME:-}" ]; then
         scheduled="\"scheduledAt\": \"$SCHEDULE_TIME\","
     fi
 
@@ -136,6 +156,13 @@ EOF
 
 get_default_validate_body() {
     local content="${POST_CONTENT:-Test validation from CLI}"
+
+    if command -v jq >/dev/null 2>&1; then
+        jq -n --arg content "$content" \
+            '{content: $content, platforms: ["twitter"], media: {image: []}}'
+        return
+    fi
+
     cat << EOF
 {
     "content": "$content",
@@ -151,9 +178,8 @@ cmd_ping() {
     print_header "Testing API Connectivity"
 
     print_info "Endpoint: $CLI_ENDPOINT/ping"
-    print_info "Token: ${MAGICSYNC_API_TOKEN:0:8}..."
 
-    response=$(curl -s -w "\n%{http_code}" \
+    response=$(curl -s --max-time 30 -w "\n%{http_code}" \
         -H "x-api-key: $MAGICSYNC_API_TOKEN" \
         "$CLI_ENDPOINT/ping")
 
@@ -176,7 +202,7 @@ cmd_info() {
 
     print_info "Endpoint: $CLI_ENDPOINT/info"
 
-    response=$(curl -s -w "\n%{http_code}" \
+    response=$(curl -s --max-time 30 -w "\n%{http_code}" \
         -H "x-api-key: $MAGICSYNC_API_TOKEN" \
         "$CLI_ENDPOINT/info")
 
@@ -197,12 +223,18 @@ cmd_info() {
 cmd_validate() {
     print_header "Validating Content"
 
-    local payload="${1:-$(get_default_validate_body)}"
+    local payload
+    payload="$(read_payload "${1:-}")"
+    if [ -z "$payload" ]; then
+        payload="$(get_default_validate_body)"
+    fi
 
     print_info "Endpoint: $CLI_ENDPOINT/validate"
-    echo "$payload" | jq '.' 2>/dev/null || print_warning "Invalid JSON in payload, sending as-is"
+    if ! echo "$payload" | jq '.' >/dev/null 2>&1; then
+        print_warning "Invalid JSON in payload, sending as-is"
+    fi
 
-    response=$(curl -s -w "\n%{http_code}" \
+    response=$(curl -s --max-time 30 -w "\n%{http_code}" \
         -X POST \
         -H "Content-Type: application/json" \
         -H "x-api-key: $MAGICSYNC_API_TOKEN" \
@@ -226,12 +258,18 @@ cmd_validate() {
 cmd_post() {
     print_header "Creating Post"
 
-    local payload="${1:-$(get_default_post_body)}"
+    local payload
+    payload="$(read_payload "${1:-}")"
+    if [ -z "$payload" ]; then
+        payload="$(get_default_post_body)"
+    fi
 
     print_info "Endpoint: $CLI_ENDPOINT/post"
-    echo "$payload" | jq '.' 2>/dev/null || print_warning "Invalid JSON in payload, sending as-is"
+    if ! echo "$payload" | jq '.' >/dev/null 2>&1; then
+        print_warning "Invalid JSON in payload, sending as-is"
+    fi
 
-    response=$(curl -s -w "\n%{http_code}" \
+    response=$(curl -s --max-time 30 -w "\n%{http_code}" \
         -X POST \
         -H "Content-Type: application/json" \
         -H "x-api-key: $MAGICSYNC_API_TOKEN" \
@@ -254,7 +292,8 @@ cmd_post() {
 
 cmd_cli_post() {
     local endpoint="$1"
-    local payload="$2"
+    local payload
+    payload="$(read_payload "${2:-}")"
 
     if [ -z "$payload" ]; then
         print_error "A JSON payload is required for $endpoint"
@@ -263,9 +302,11 @@ cmd_cli_post() {
 
     print_header "Calling $endpoint"
     print_info "Endpoint: $CLI_ENDPOINT/$endpoint"
-    echo "$payload" | jq '.' 2>/dev/null || print_warning "Invalid JSON in payload, sending as-is"
+    if ! echo "$payload" | jq '.' >/dev/null 2>&1; then
+        print_warning "Invalid JSON in payload, sending as-is"
+    fi
 
-    response=$(curl -s -w "\n%{http_code}" \
+    response=$(curl -s --max-time 30 -w "\n%{http_code}" \
         -X POST \
         -H "Content-Type: application/json" \
         -H "x-api-key: $MAGICSYNC_API_TOKEN" \
