@@ -42,6 +42,13 @@ export default defineMcpTool({
     }
 
     try {
+      const existing = await postService.findById(args.postId, userId, true)
+      if (!existing.success || !existing.data) {
+        throw new Error(existing.error || 'Post not found')
+      }
+      if ((existing.data as { businessId?: string }).businessId !== mcp.businessId) {
+        throw new Error('Post not found')
+      }
       const result = await postService.update(args.postId, userId, data)
       if (!result.success || !result.data) {
         throw new Error(result.error || 'Failed to update post (it may be published, failed, or owned by another user)')
