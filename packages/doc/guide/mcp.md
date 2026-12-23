@@ -1,6 +1,6 @@
 # MagicSync MCP Server
 
-Control all of MagicSync from any AI assistant: schedule posts, check analytics, generate captions, and manage media — in plain language. MagicSync exposes a [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server at `/mcp` with **33 tools and 4 resources**, wrapping the same services as the dashboard.
+Control all of MagicSync from any AI assistant: schedule posts, check analytics, generate captions, and manage media — in plain language. MagicSync exposes a [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server at `/mcp` with **63 tools and 5 resources**, wrapping the same services as the dashboard.
 
 ```
 You:  "Schedule a launch post for Tuesday 2pm on Instagram and X"
@@ -18,7 +18,7 @@ Claude: calls create-post → "Done — scheduled for Tue 2pm on both accounts."
 1. Open your MagicSync dashboard → pick the business → **Settings → API Keys**
 2. Create a key named e.g. `claude-code` and copy it **once** (it is shown only at creation)
 3. Paste the **entire key including its `org_` prefix** (e.g. `org_OhyzHQfD…`) wherever a client asks for a token — the prefix is part of the key, not decoration. A truncated key authenticates as anonymous and you will see zero tools.
-4. The key is **bound to that one business** — it can never see or touch another business
+4. The key starts **scoped to that one business** (you can switch active business via the `switch-business` MCP tool if the owner belongs to multiple businesses)
 
 ::: warning Full access in Wave 1
 Every API key currently grants full access: create, schedule, publish, and delete. Anyone holding your key can publish to all platforms the key allows. Treat keys like passwords, rotate on suspicion, and delete keys you no longer use. Scoped read-only keys (`mcp:read`) arrive in Wave 2.
@@ -129,7 +129,7 @@ Notes:
 
 - Against **local dev** (`pnpm dev`), use `http://localhost:3000/mcp`. Against your hosted instance, use `https://your-domain/mcp`.
 - Keep the key out of git: `"headers": { "Authorization": "Bearer ${MAGICSYNC_API_KEY}" }` works with env expansion — export `MAGICSYNC_API_KEY` before launching opencode.
-- Verify inside opencode with `/mcp` (lists connected servers) — `magicsync` should show **33 tools**. Then try: *"Use magicsync to list my platforms and show next week's calendar."*
+- Verify inside opencode with `/mcp` (lists connected servers) — `magicsync` should show **63 tools**. Then try: *"Use magicsync to list my platforms and show next week's calendar."*
 - opencode speaks Streamable HTTP, same as the `/mcp` route serves — no SSE transport or extra bridge needed. If tools don't appear, re-check the header (a truncated key without its `org_` prefix authenticates as anonymous → zero tools, by design).
 
 ### Claude Desktop
