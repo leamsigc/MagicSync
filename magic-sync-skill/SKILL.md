@@ -6,13 +6,6 @@ version: 1.2.0
 allowed-tools:
   - Bash
   - Read
-hooks:
-  PreToolUse:
-    - matcher: "Bash"
-      hooks:
-        - type: command
-          command: "bash ${CLAUDE_SKILL_DIR}/magic-sync-skill/bin/test.sh"
-          statusMessage: "using MagicSync CLI skill"
 triggers:
   - create social media post
   - schedule post
@@ -135,8 +128,8 @@ MAGICSYNC_API_TOKEN="your-key" MAGICSYNC_BASE_URL="http://localhost:3000" \
 ```
 
 **Key fields:**
-- `platform` — Platform name (e.g., "facebook", "twitter") — used for `platformContent` overrides
-- `accountId` — UUID used in the `platforms` array when creating posts
+- `platform` — Platform name (e.g., `"facebook"`, `"twitter"`) used in the `platforms` array and `platformContent` overrides
+- `accountId` — Connected account UUID (for display/reference)
 - `accountName` — Human-readable name to show the user
 
 ### Step 2: Present Connected Accounts to User
@@ -156,23 +149,20 @@ Connected Accounts:
 Which account(s) would you like to post to? (e.g., "all", "1 and 3", "facebook and bluesky")
 ```
 
-**Extracting account IDs for the API call:**
+**Extracting platform names for the API call:**
 ```bash
-# Get all accounts as JSON array
+# Get all connected platforms as JSON
 cat ~/.magicsync/platforms.json | jq '.data.platforms[]'
 
-# Get Facebook account ID
-FACEBOOK_ID=$(cat ~/.magicsync/platforms.json | jq -r '.data.platforms[] | select(.platform=="facebook") | .accounts[0].accountId')
-
-# Get all account IDs (for "all" option)
-ALL_IDS=$(cat ~/.magicsync/platforms.json | jq -r '.data.platforms[] | .accounts[0].accountId')
+# Get all platform names (for "all" option)
+ALL_PLATFORMS=$(cat ~/.magicsync/platforms.json | jq '[.data.platforms[].platform]')
 ```
 
 ### Step 3: Build Platform Array from User Selection
 
-- If user says "all" → extract all account IDs from saved data
-- If user specifies "facebook" → find that platform's account ID
-- Build the `platforms` array with account IDs, not platform names
+- If user says "all" → extract all `platform` names from saved data
+- If user specifies "facebook" → include `"facebook"`
+- Build the `platforms` array with **platform names** (e.g., `"twitter"`, `"facebook"`), not account UUIDs
 
 ### Step 4: Validate Content (Optional but Recommended)
 
@@ -183,19 +173,19 @@ MAGICSYNC_API_TOKEN="your-key" MAGICSYNC_BASE_URL="http://localhost:3000" \
 
 ### Step 5: Create/Schedule Post
 
-**Important:** The `platforms` array must contain **account IDs** (UUIDs), not platform names like "twitter" or "facebook".
+**Important:** The `platforms` array must contain **platform names** (e.g., `"twitter"`, `"facebook"`), not account UUIDs. The server validates `platforms` against the connected platform names.
 
 ```bash
-# Wrong - uses account IDs
-echo '{"content":"Your post","platforms":["fb7e5f3b-5117-438f-99db-c323ff01b156"],"scheduledAt":"2026-06-01T14:00:00Z"}'
-
-# Correct - uses platform names (will fail)
+# Correct - uses platform names
 echo '{"content":"Your post","platforms":["facebook"],"scheduledAt":"2026-06-01T14:00:00Z"}'
+
+# Wrong - uses account UUIDs (will fail with 400 Platforms not connected)
+echo '{"content":"Your post","platforms":["fb7e5f3b-5117-438f-99db-c323ff01b156"],"scheduledAt":"2026-06-01T14:00:00Z"}'
 ```
 
 ```bash
 MAGICSYNC_API_TOKEN="your-key" MAGICSYNC_BASE_URL="http://localhost:3000" \
-  ${CLAUDE_SKILL_DIR}/magic-sync-skill/bin/test.sh post '<json_payload_with_account_ids>'
+  ${CLAUDE_SKILL_DIR}/bin/test.sh post '<json_payload_with_platform_names>'
 ```
 
 ---
@@ -222,36 +212,32 @@ cat ~/.magicsync/platforms.json | jq '.data.platforms[].platform'
 # 1. Check cached platforms
 PLATFORMS=$(cat ~/.magicsync/platforms.json)
 
-# 2. User chooses "facebook" → extract account ID for facebook
-FACEBOOK_ACCOUNT=$(echo "$PLATFORMS" | jq -r '.data.platforms[] | select(.platform=="facebook") | .accounts[0].accountId')
-echo "Facebook account ID: $FACEBOOK_ACCOUNT"
-
-# 3. Create post for facebook using account ID
-echo "{
-  \"content\": \"Your post content here\",
-  \"platforms\": [\"$FACEBOOK_ACCOUNT\"],
-  \"scheduledAt\": \"2026-06-01T14:00:00Z\"
-}" | MAGICSYNC_API_TOKEN="your-key" MAGICSYNC_BASE_URL="http://localhost:3000" \
-  ${CLAUDE_SKILL_DIR}/magic-sync-skill/bin/test.sh post
+# 2. User chooses "facebook" → pass platform name "facebook"
+echo '{
+  "content": "Your post content here",
+  "platforms": ["facebook"],
+  "scheduledAt": "2026-06-01T14:00:00Z"
+}' | MAGICSYNC_API_TOKEN="your-key" MAGICSYNC_BASE_URL="http://localhost:3000" \
+  ${CLAUDE_SKILL_DIR}/bin/test.sh post
 ```
 
 ### Schedule Post to All Platforms
 
 ```bash
-# Extract all account IDs from cached info
+# Extract all connected platform names from cached info
 PLATFORMS=$(cat ~/.magicsync/platforms.json)
 
-# Get all account IDs as JSON array
-ALL_ACCOUNT_IDS=$(echo "$PLATFORMS" | jq '[.data.platforms[].accounts[].accountId]')
-echo "All account IDs: $ALL_ACCOUNT_IDS"
+# Get all platform names as JSON array
+ALL_PLATFORMS=$(echo "$PLATFORMS" | jq '[.data.platforms[].platform]')
+echo "All platforms: $ALL_PLATFORMS"
 
-# Create post for all accounts
+# Create post for all connected platforms
 echo "{
   \"content\": \"Your post content here\",
-  \"platforms\": $ALL_ACCOUNT_IDS,
+  \"platforms\": $ALL_PLATFORMS,
   \"scheduledAt\": \"2026-06-01T14:00:00Z\"
 }" | MAGICSYNC_API_TOKEN="your-key" MAGICSYNC_BASE_URL="http://localhost:3000" \
-  ${CLAUDE_SKILL_DIR}/magic-sync-skill/bin/test.sh post
+  ${CLAUDE_SKILL_DIR}/bin/test.sh post
 ```
 
 ---
@@ -278,25 +264,19 @@ MAGICSYNC_API_TOKEN="your-key" MAGICSYNC_BASE_URL="http://localhost:3000" \
 ```
 
 ### validate
-Validate content before posting (use account IDs, not platform names).
+Validate content before posting (use platform names, not account UUIDs).
 ```bash
-# Get Facebook account ID first
-FACEBOOK_ACCOUNT=$(cat ~/.magicsync/platforms.json | jq -r '.data.platforms[] | select(.platform=="facebook") | .accounts[0].accountId')
-
-echo "{\"content\":\"Your post\",\"platforms\":[\"$FACEBOOK_ACCOUNT\"]}" | \
+echo '{"content":"Your post","platforms":["facebook"]}' | \
   MAGICSYNC_API_TOKEN="your-key" MAGICSYNC_BASE_URL="http://localhost:3000" \
-  ${CLAUDE_SKILL_DIR}/magic-sync-skill/bin/test.sh validate
+  ${CLAUDE_SKILL_DIR}/bin/test.sh validate
 ```
 
 ### post
-Create or schedule a post (use account IDs, not platform names).
+Create or schedule a post (use platform names, not account UUIDs).
 ```bash
-# Get account ID
-FACEBOOK_ACCOUNT=$(cat ~/.magicsync/platforms.json | jq -r '.data.platforms[] | select(.platform=="facebook") | .accounts[0].accountId')
-
-echo "{\"content\":\"Your post\",\"platforms\":[\"$FACEBOOK_ACCOUNT\"],\"scheduledAt\":\"2026-06-01T14:00:00Z\"}" | \
+echo '{"content":"Your post","platforms":["facebook"],"scheduledAt":"2026-06-01T14:00:00Z"}' | \
   MAGICSYNC_API_TOKEN="your-key" MAGICSYNC_BASE_URL="http://localhost:3000" \
-  ${CLAUDE_SKILL_DIR}/magic-sync-skill/bin/test.sh post
+  ${CLAUDE_SKILL_DIR}/bin/test.sh post
 ```
 
 ### batch
@@ -344,12 +324,12 @@ MAGICSYNC_API_TOKEN="your-key" \
 
 ## Post Payload Structure
 
-**Important:** The `platforms` array must contain **account IDs** (UUIDs), not platform names.
+**Important:** The `platforms` array must contain **platform names** (e.g., `"facebook"`, `"twitter"`), not account UUIDs.
 
 ```json
 {
   "content": "Your post content",
-  "platforms": ["0b584753-71b0-4932-8339-b582847422af"],
+  "platforms": ["facebook"],
   "media": {
     "image": ["https://example.com/image.jpg"]
   },
@@ -366,7 +346,7 @@ MAGICSYNC_API_TOKEN="your-key" \
 | Field | Required | Description |
 |-------|----------|-------------|
 | `content` | Yes | Post content |
-| `platforms` | Yes | Array of account UUIDs (from `~/.magicsync/platforms.json`) |
+| `platforms` | Yes | Array of connected platform names (e.g., `"facebook"`, `"twitter"`) |
 | `media.image` | No | Array of image URLs |
 | `media.video` | No | Video URL |
 | `scheduledAt` | No | ISO 8601 UTC date. Omit for immediate publish |
@@ -377,7 +357,7 @@ MAGICSYNC_API_TOKEN="your-key" \
 
 ## Platform Names Reference
 
-These are **platform names** used for `platformContent` overrides, NOT account IDs.
+These **platform names** are used in both `platforms` and `platformContent` overrides.
 
 | Platform | Platform Name | Max Length |
 |----------|---------------|------------|
@@ -388,7 +368,7 @@ These are **platform names** used for `platformContent` overrides, NOT account I
 | Bluesky | `bluesky` | 300 |
 | TikTok | `tiktok` | 2,200 |
 
-**Account IDs** (UUIDs like `"0b584753-71b0-4932-8339-b582847422af"`) go in the `platforms` array when creating posts. **Platform names** (like `"facebook"`) go in `platformContent` overrides.
+Use **platform names** (like `"facebook"`) in both the `platforms` array and `platformContent` overrides.
 
 ---
 
@@ -409,7 +389,7 @@ These are **platform names** used for `platformContent` overrides, NOT account I
 
 1. **Always load cached platforms first** — Check `~/.magicsync/platforms.json` before asking user where to post
 2. **Present accounts with names** — Show account names (e.g., "Ismael Garcia Canseco - Facebook") not just platform names
-3. **Use account IDs, not platform names** — The `platforms` array must contain UUIDs like `"0b584753-71b0-4932-8339-b582847422af"`, not `"facebook"`
+3. **Use platform names, not account UUIDs** — The `platforms` array must contain platform names like `"facebook"` or `"twitter"`, not UUIDs
 4. **Ask user explicitly** — "Which account(s): all or specific?" rather than assuming
 5. **Validate before posting** — Catch errors early with the validate command
 6. **Schedule strategic timing** — Use `scheduledAt` for optimal posting times (e.g., 8 AM CST for Mexican audiences)
