@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-<a href="https://opensource.org/license/agpl-v3">
-  <img src="https://img.shields.io/badge/License-AGPL%203.0-blue.svg" alt="License">
+<a href="https://opensource.org/license/mit">
+  <img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License">
 </a>
 </p>
 
@@ -508,7 +508,9 @@ pnpm site:dev
 
 ## License
 
-MIT
+MagicSync is released under the [MIT License](./LICENSE).
+
+Copyright (c) 2026 Ismael Garcia.
 
 
 
