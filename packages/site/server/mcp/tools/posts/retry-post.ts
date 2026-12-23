@@ -17,6 +17,13 @@ export default defineMcpTool({
     const userId = await resolveUserId(mcp)
 
     try {
+      const existing = await postService.findById(args.postId, userId, true)
+      if (!existing.success || !existing.data) {
+        throw new Error(existing.error || 'Post not found')
+      }
+      if ((existing.data as { businessId?: string }).businessId !== mcp.businessId) {
+        throw new Error('Post not found')
+      }
       const result = await postService.retryFailedPost(args.postId, userId)
       if (!result.success || !result.data) {
         throw new Error(result.error || 'Post has no failed attempts to retry')

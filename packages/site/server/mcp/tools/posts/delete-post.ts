@@ -17,6 +17,13 @@ export default defineMcpTool({
     const userId = await resolveUserId(mcp)
 
     try {
+      const existing = await postService.findById(args.postId, userId, true)
+      if (!existing.success || !existing.data) {
+        throw new Error(existing.error || 'Post not found')
+      }
+      if ((existing.data as { businessId?: string }).businessId !== mcp.businessId) {
+        throw new Error('Post not found')
+      }
       const result = await postService.delete(args.postId, userId)
       if (!result.success) {
         throw new Error(result.error || 'Failed to delete post (it may be published or owned by another user)')
