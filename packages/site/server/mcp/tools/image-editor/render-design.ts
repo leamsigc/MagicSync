@@ -75,7 +75,7 @@ export default defineMcpTool({
         businessId: mcp.businessId,
       })
       if (!stored.success || !stored.data) throw new Error(`Render stored, but the asset failed: ${stored.error}`)
-      logMcpCall('render-design', { userId, id: source.templateId ?? 'inline', bytes: output.buffer.length })
+      await logMcpCall(mcp, 'render-design', source.templateId ?? 'inline', 'success', `bytes=${output.buffer.length}`)
       return {
         assetId: stored.data.id,
         url: signAssetPath(stored.data.url).url,

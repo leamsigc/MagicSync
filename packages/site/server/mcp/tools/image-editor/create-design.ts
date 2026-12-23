@@ -31,7 +31,7 @@ export default defineMcpTool({
         // Persist the cleaned document so duplicate layers/ids don't survive in
         // the copy and reappear as text overlays during batch renders.
         if (document) await designService.update(dup.data.id, userId, { doc: document }, { snapshot: false })
-        logMcpCall('create-design(dup)', { userId, id: dup.data.id })
+        await logMcpCall(mcp, 'create-design(dup)', dup.data.id)
         return {
           id: dup.data.id,
           title: dup.data.title,
@@ -51,7 +51,7 @@ export default defineMcpTool({
           meta: { source: 'mcp-import' },
         })
         if (!created.success || !created.data) throw new Error(`Import rejected: ${created.error}`)
-        logMcpCall('create-design(import)', { userId, id: created.data.id })
+        await logMcpCall(mcp, 'create-design(import)', created.data.id)
         return { id: created.data.id, title: created.data.title, fields: ready.fields, message: 'Template normalized and imported.' }
       }
       const { createEmptyDocument } = await import('#layers/BaseTools/shared/image-editor/document')
@@ -61,7 +61,7 @@ export default defineMcpTool({
         meta: { source: 'mcp-blank' },
       })
       if (!created.success || !created.data) throw new Error(`Create failed: ${created.error}`)
-      logMcpCall('create-design(blank)', { userId, id: created.data.id })
+      await logMcpCall(mcp, 'create-design(blank)', created.data.id)
       return { id: created.data.id, title: created.data.title, message: 'Blank design created.' }
     } catch (error) {
       log.error({ message: 'create-design failed', error: String(error) })

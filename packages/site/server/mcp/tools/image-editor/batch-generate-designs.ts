@@ -74,7 +74,7 @@ export default defineMcpTool({
           failures.push({ index, error: message })
         }
       }
-      logMcpCall('batch-generate-designs', { userId, id: source.templateId ?? 'inline', ok: renders.length, failed: failures.length })
+      await logMcpCall(mcp, 'batch-generate-designs', source.templateId ?? 'inline', 'success', `ok=${renders.length} failed=${failures.length}`)
       return {
         requested: combos.length,
         count: renders.length,

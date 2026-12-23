@@ -28,7 +28,7 @@ export default defineMcpTool({
       if (!isDocument(raw)) throw new Error('Saved version is not a valid image-editor document')
       const result = await designService.update(args.id, userId, { doc: prepareDesignDocument(raw), title: found.data.title })
       if (!result.success || !result.data) throw new Error(`Restore failed: ${result.error}`)
-      logMcpCall('restore-design-version', { userId, id: args.id, version: found.data.version })
+      await logMcpCall(mcp, 'restore-design-version', args.id, 'success', `version=${found.data.version}`)
       return { id: args.id, restoredVersion: found.data.version, message: 'Version restored; a fresh version was snapshotted for undo.' }
     } catch (error) {
       log.error({ message: 'restore-design-version failed', error: String(error) })

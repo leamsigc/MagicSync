@@ -31,7 +31,7 @@ export default defineMcpTool({
       if (!result.success || !result.data) {
         throw new Error(result.error === 'Design not found' ? 'Design not found, run get-design-template first' : `Update rejected: ${result.error}`)
       }
-      logMcpCall('update-design', { userId, id: args.id })
+      await logMcpCall(mcp, 'update-design', args.id)
       return {
         id: result.data.id,
         savedAt: result.data.updatedAt,

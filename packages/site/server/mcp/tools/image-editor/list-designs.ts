@@ -23,7 +23,7 @@ export default defineMcpTool({
     try {
       const result = await designService.list(userId, { q: args.q }, { page: 1, limit: args.limit })
       if (!result.success) throw new Error(result.error ?? 'Failed to list designs')
-      logMcpCall('list-designs', { userId, count: result.data.length })
+      await logMcpCall(mcp, 'list-designs', undefined, 'success', `count=${result.data.length}`)
       return {
         count: result.data.length,
         designs: result.data.map((row) => {

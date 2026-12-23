@@ -19,7 +19,7 @@ export default defineMcpTool({
     try {
       const result = await designService.delete(args.id, userId)
       if (!result.success) throw new Error(result.error === 'Design not found' ? 'Design not found' : `Delete failed: ${result.error}`)
-      logMcpCall('delete-design', { userId, id: args.id })
+      await logMcpCall(mcp, 'delete-design', args.id)
       return { id: args.id, deleted: true }
     } catch (error) {
       log.error({ message: 'delete-design failed', error: String(error) })

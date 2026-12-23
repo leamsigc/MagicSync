@@ -19,7 +19,7 @@ export default defineMcpTool({
     try {
       const result = await designService.listVersions(args.id, userId)
       if (!result.success || !result.data) throw new Error(result.error ?? 'Failed to list versions')
-      logMcpCall('list-design-versions', { userId, id: args.id })
+      await logMcpCall(mcp, 'list-design-versions', args.id)
       return { id: args.id, count: result.data.length, versions: result.data.map(row => ({ id: row.id, version: row.version, title: row.title, createdAt: row.createdAt })) }
     } catch (error) {
       log.error({ message: 'list-design-versions failed', error: String(error) })
