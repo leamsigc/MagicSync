@@ -9,7 +9,8 @@ export interface PythonBackendConfig {
 /** Resolve the user-configured Python tools backend (settings first, env fallback). */
 export async function resolvePythonBackend(userId: string): Promise<ServiceResponse<PythonBackendConfig>> {
   const settings = await toolBackendsService.get(userId)
-  const url = (settings.data?.pythonBackendUrl ?? process.env.PYTHON_TOOLS_URL ?? '').trim()
+  const userUrl = settings.data?.pythonBackendUrl?.trim()
+  const url = (userUrl || process.env.PYTHON_TOOLS_URL || '').trim()
   if (!url) {
     return {
       success: false,
@@ -17,11 +18,15 @@ export async function resolvePythonBackend(userId: string): Promise<ServiceRespo
       code: 'PYTHON_BACKEND_NOT_CONFIGURED',
     }
   }
+  // Never send the deployment token to a user-supplied backend URL.
+  const token = userUrl
+    ? (settings.data?.pythonBackendToken ?? null)
+    : (settings.data?.pythonBackendToken ?? process.env.PYTHON_TOOLS_TOKEN ?? null)
   return {
     success: true,
     data: {
       url: url.replace(/\/+$/, ''),
-      token: settings.data?.pythonBackendToken ?? process.env.PYTHON_TOOLS_TOKEN ?? null,
+      token,
     },
   }
 }
