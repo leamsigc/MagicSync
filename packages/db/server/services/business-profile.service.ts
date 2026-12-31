@@ -3,6 +3,7 @@ import type { BusinessProfile } from '#layers/BaseDB/db/schema'
 import type { GMBLocation } from '#layers/BaseDB/server/utils/googleMyBusiness'
 import type {
   PaginatedResponse,
+  PaginationOptions,
   QueryOptions,
   ServiceResponse
 } from './types'
@@ -50,6 +51,27 @@ function businessIdFromOrgMetadata(metadata: unknown): string | undefined {
 
 function selectActiveBusiness(profiles: BusinessProfile[]): BusinessProfile | undefined {
   return profiles.find(profile => profile.isActive) ?? profiles[0]
+}
+
+/**
+ * Paginate a combined business list only when the caller asked for a page.
+ * With no pagination requested, return every row as a single page so
+ * callers such as `GET /api/v1/business` (which has no paginator in the UI)
+ * can activate any of the user's businesses, however many they own.
+ */
+function paginateBusinessList<T>(all: T[], pagination?: PaginationOptions) {
+  if (!pagination) {
+    return {
+      data: all,
+      pagination: { page: 1, limit: all.length, total: all.length, totalPages: all.length ? 1 : 0 }
+    }
+  }
+  const page = pagination.page || 1
+  const limit = pagination.limit || 10
+  return {
+    data: all.slice((page - 1) * limit, (page - 1) * limit + limit),
+    pagination: { page, limit, total: all.length, totalPages: Math.ceil(all.length / limit) }
+  }
 }
 
 export interface BusinessDeleteSocialAccount {
@@ -301,9 +323,6 @@ export class BusinessProfileService implements BusinessProfileServiceType {
    */
   async findByUserIdWithMembership(userId: string, options: QueryOptions = {}): Promise<PaginatedResponse<BusinessProfileWithRole>> {
     try {
-      const { pagination = { page: 1, limit: 10 } } = options
-      const offset = ((pagination.page || 1) - 1) * (pagination.limit || 10)
-
       // Owned businesses
       const owned = await this.db
         .select()
@@ -331,18 +350,14 @@ export class BusinessProfileService implements BusinessProfileServiceType {
           role: memberBusinessRoles.get(business.id) ?? 'member' as const,
         })),
       ]
-      // Simple pagination on combined array (owned + member, small numbers)
-      const paginated = all.slice(offset, offset + (pagination.limit || 10))
+      // Unpaginated by default: return every owned + member business in one
+      // page. Only slice when the caller explicitly passes pagination.
+      const paged = paginateBusinessList(all, options.pagination)
 
       return {
         success: true,
-        data: paginated,
-        pagination: {
-          page: pagination.page || 1,
-          limit: pagination.limit || 10,
-          total: all.length,
-          totalPages: Math.ceil(all.length / (pagination.limit || 10))
-        }
+        data: paged.data,
+        pagination: paged.pagination
       }
     } catch (error) {
       return { success: false, error: 'Failed to fetch business profiles' } as PaginatedResponse<BusinessProfileWithRole>
@@ -350,7 +365,7 @@ export class BusinessProfileService implements BusinessProfileServiceType {
   }
 
   async findAllWithMembership(userId: string): Promise<ServiceResponse<BusinessProfile[]>> {
-    const res = await this.findByUserIdWithMembership(userId, { pagination: { page: 1, limit: 100 } })
+    const res = await this.findByUserIdWithMembership(userId)
     if (!res.success) return { success: false, error: res.error }
     return { success: true, data: res.data ?? [] }
   }
@@ -646,9 +661,7 @@ export class BusinessProfileService implements BusinessProfileServiceType {
   }
   async getActive(userId: string): Promise<ServiceResponse<BusinessProfile>> {
     try {
-      const existingResult = await this.findByUserIdWithMembership(userId, {
-        pagination: { page: 1, limit: 100 },
-      })
+      const existingResult = await this.findByUserIdWithMembership(userId)
       if (!existingResult.data?.length) {
         return { success: false, error: 'No business profiles found', code: "404" }
       }

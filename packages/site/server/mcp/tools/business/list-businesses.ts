@@ -33,9 +33,7 @@ export default defineMcpTool({
       }
     }
 
-    const result = await businessProfileService.findByUserIdWithMembership(mcp.ownerUserId, {
-      pagination: { page: 1, limit: 100 },
-    })
+    const result = await businessProfileService.findByUserIdWithMembership(mcp.ownerUserId)
     if (!result.success) throw new Error('Failed to list businesses for this key owner.')
     return {
       currentBusinessId: mcp.businessId,
