@@ -57,6 +57,7 @@ export async function createTestUser(request: APIRequestContext): Promise<TestUs
 
   // 1. Sign up through the real Better Auth endpoint
   const signUp = await request.post('/api/auth/sign-up/email', {
+    headers: { origin: process.env.SCREENSHOT_BASE_URL ?? 'http://localhost:3000' },
     data: {
       name: `${user.firstName} ${user.lastName}`,
       firstName: user.firstName,
@@ -79,6 +80,7 @@ export async function createTestUser(request: APIRequestContext): Promise<TestUs
 
   // 3. Sign in and capture the session cookie
   const signIn = await request.post('/api/auth/sign-in/email', {
+    headers: { origin: process.env.SCREENSHOT_BASE_URL ?? 'http://localhost:3000' },
     data: { email: user.email, password: user.password },
   })
   if (!signIn.ok()) {
@@ -166,6 +168,23 @@ export async function createTestAccount(userId: string, businessId: string): Pro
   await getDb().execute({
     sql: 'INSERT INTO social_media_accounts (id, user_id, business_id, platform, account_id, account_name, access_token, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)',
     args: [id, userId, businessId, 'twitter', `e2e-${id}`, 'E2E Account', 'e2e-token', now, now],
+  })
+  return { id }
+}
+
+/** Connected account fixture for a chosen platform (used by live social-link tests). */
+export async function createTestSocialAccount(
+  userId: string,
+  businessId: string,
+  platform: 'twitch' | 'youtube' | 'facebook' | 'kick' | 'tiktok' | 'instagram' | 'twitter',
+  accountName: string,
+  accountId?: string,
+): Promise<TestAccount> {
+  const id = `e2e-soc-${platform}-${Date.now()}${Math.floor(Math.random() * 1000)}`
+  const now = Math.floor(Date.now() / 1000)
+  await getDb().execute({
+    sql: 'INSERT INTO social_media_accounts (id, user_id, business_id, platform, account_id, account_name, access_token, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)',
+    args: [id, userId, businessId, platform, accountId ?? `e2e-${id}`, accountName, 'e2e-token', now, now],
   })
   return { id }
 }

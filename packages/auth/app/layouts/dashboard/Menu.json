@@ -89,7 +89,14 @@
       "dataBrowser": "Data Browser",
       "switched": "Business switched",
       "switchFailed": "Could not switch business",
-      "search": "Search..."
+      "search": "Search...",
+      "livestream": "Livestream",
+      "livestreamExplore": "Overview",
+      "livestreamDirectory": "Explore streamers",
+      "livestreamMap": "Live map",
+      "livestreamFanPage": "Fan page",
+      "livestreamPlaces": "Places",
+      "livestreamRemote": "Remote monitor"
     },
     "userNav": {
       "upgradeToPro": "Upgrade to Pro",
@@ -211,7 +218,14 @@
       "dataBrowser": "Explorador de Datos",
       "switched": "Negocio cambiado",
       "switchFailed": "No se pudo cambiar de negocio",
-      "search": "Buscar..."
+      "search": "Buscar...",
+      "livestream": "Directo",
+      "livestreamExplore": "Resumen",
+      "livestreamDirectory": "Explorar streamers",
+      "livestreamMap": "Mapa en vivo",
+      "livestreamFanPage": "Página de fans",
+      "livestreamPlaces": "Lugares",
+      "livestreamRemote": "Monitor remoto"
     },
     "userNav": {
       "upgradeToPro": "Actualizar a Pro",
@@ -333,7 +347,14 @@
       "dataBrowser": "Datenbrowser",
       "switched": "Unternehmen gewechselt",
       "switchFailed": "Unternehmen konnte nicht gewechselt werden",
-      "search": "Suchen..."
+      "search": "Suchen...",
+      "livestream": "Livestream",
+      "livestreamExplore": "Übersicht",
+      "livestreamDirectory": "Streamer entdecken",
+      "livestreamMap": "Live-Karte",
+      "livestreamFanPage": "Fanseite",
+      "livestreamPlaces": "Orte",
+      "livestreamRemote": "Remote-Monitor"
     },
     "userNav": {
       "upgradeToPro": "Auf Pro upgraden",
@@ -455,7 +476,14 @@
       "dataBrowser": "Explorateur de données",
       "switched": "Entreprise changée",
       "switchFailed": "Impossible de changer d’entreprise",
-      "search": "Rechercher..."
+      "search": "Rechercher...",
+      "livestream": "Direct",
+      "livestreamExplore": "Aperçu",
+      "livestreamDirectory": "Explorer les streamers",
+      "livestreamMap": "Carte en direct",
+      "livestreamFanPage": "Page fans",
+      "livestreamPlaces": "Lieux",
+      "livestreamRemote": "Moniteur distant"
     },
     "userNav": {
       "upgradeToPro": "Mettre à niveau vers Pro",

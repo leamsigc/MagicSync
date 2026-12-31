@@ -1,6 +1,6 @@
 import type { InferSelectModel } from 'drizzle-orm'
 import { relations } from 'drizzle-orm'
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { user } from '../auth/auth'
 import { businessProfiles } from '../business/business'
 import { socialMediaAccounts } from '../socialMedia/socialMedia'
@@ -21,9 +21,15 @@ export const liveSessions = sqliteTable('live_sessions', {
   businessId: text('business_id').notNull().references(() => businessProfiles.id, { onDelete: 'cascade' }),
   userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
+  /** Stream description supplied by the app / broadcast details. */
+  description: text('description'),
   status: text('status', { enum: liveSessionStatuses }).notNull().default('created'),
   /** Free-form JSON: sport, teams, local session id, pitch, … */
   metadata: text('metadata'),
+  /** Where the stream was broadcast from (snapshot taken at start/end). */
+  locationLat: real('location_lat'),
+  locationLng: real('location_lng'),
+  locationLabel: text('location_label'),
   startedAt: integer('started_at', { mode: 'timestamp' }),
   endedAt: integer('ended_at', { mode: 'timestamp' }),
   createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()).notNull(),
@@ -33,7 +39,7 @@ export const liveSessions = sqliteTable('live_sessions', {
   statusIdx: index('live_sessions_status_idx').on(table.status)
 }))
 
-export const liveDestinationPlatforms = ['facebook', 'youtube', 'instagram', 'tiktok', 'custom'] as const
+export const liveDestinationPlatforms = ['facebook', 'youtube', 'instagram', 'tiktok', 'twitch', 'kick', 'custom'] as const
 export type LiveDestinationPlatform = typeof liveDestinationPlatforms[number]
 
 export const liveDestinationStatuses = ['pending', 'ready', 'live', 'error', 'ended'] as const
@@ -47,6 +53,16 @@ export const liveDestinations = sqliteTable('live_destinations', {
   accountName: text('account_name'),
   /** Platform live video / broadcast id used to read the comments. */
   liveVideoId: text('live_video_id'),
+  /** Per-destination broadcast title/description (Broadcast Details). */
+  title: text('title'),
+  description: text('description'),
+  /** Public URL of the live stream on the platform (watch page). */
+  watchUrl: text('watch_url'),
+  /** Public URL of the finished recording / VOD on the platform. */
+  recordingUrl: text('recording_url'),
+  thumbnailUrl: text('thumbnail_url'),
+  /** When the destination was stopped. */
+  endedAt: integer('ended_at', { mode: 'timestamp' }),
   rtmpUrl: text('rtmp_url').notNull(),
   /** AES-GCM ciphertext (publish-crypto). Never returned by the API. */
   streamKeyEncrypted: text('stream_key_encrypted'),

@@ -9,7 +9,8 @@
     "build": "nuxt build .playground",
     "generate": "nuxt generate .playground",
     "preview": "nuxt preview .playground",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "node --test test/*.test.ts"
   },
   "devDependencies": {
     "@nuxt/eslint": "catalog:",
@@ -23,6 +24,7 @@
     "@local-monorepo/auth": "workspace:*",
     "@local-monorepo/connect": "workspace:*",
     "@local-monorepo/db": "workspace:*",
-    "@local-monorepo/shared": "workspace:*"
+    "@local-monorepo/shared": "workspace:*",
+    "stripe": "catalog:"
   }
 }

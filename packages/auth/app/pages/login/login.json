@@ -9,7 +9,9 @@
       "continue_with_facebook": "Continue with Facebook",
       "continue_with_linkedin": "Continue with LinkedIn",
       "continue_with_github": "Continue with GitHub",
-      "back_to_options": "Back to login options"
+      "back_to_options": "Back to login options",
+      "continue_with_twitch": "Continue with Twitch",
+      "continue_with_kick": "Continue with Kick"
     },
     "form": {
       "email": "Email",
@@ -45,7 +47,9 @@
       "continue_with_facebook": "Continuar con Facebook",
       "continue_with_linkedin": "Continuar con LinkedIn",
       "continue_with_github": "Continuar con GitHub",
-      "back_to_options": "Volver a opciones de inicio"
+      "back_to_options": "Volver a opciones de inicio",
+      "continue_with_twitch": "Continuar con Twitch",
+      "continue_with_kick": "Continuar con Kick"
     },
     "form": {
       "email": "Correo Electrónico",
@@ -81,7 +85,9 @@
       "continue_with_facebook": "Mit Facebook fortfahren",
       "continue_with_linkedin": "Mit LinkedIn fortfahren",
       "continue_with_github": "Mit GitHub fortfahren",
-      "back_to_options": "Zurück zu Anmeldeoptionen"
+      "back_to_options": "Zurück zu Anmeldeoptionen",
+      "continue_with_twitch": "Mit Twitch fortfahren",
+      "continue_with_kick": "Mit Kick fortfahren"
     },
     "form": {
       "email": "E-Mail",
@@ -117,7 +123,9 @@
       "continue_with_facebook": "Continuer avec Facebook",
       "continue_with_linkedin": "Continuer avec LinkedIn",
       "continue_with_github": "Continuer avec GitHub",
-      "back_to_options": "Retour aux options de connexion"
+      "back_to_options": "Retour aux options de connexion",
+      "continue_with_twitch": "Continuer avec Twitch",
+      "continue_with_kick": "Continuer avec Kick"
     },
     "form": {
       "email": "Email",

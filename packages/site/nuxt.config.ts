@@ -228,6 +228,13 @@ export default defineNuxtConfig({
     // Wordpress
     WORDPRESS_CLIENT_ID: process.env.NUXT_WORDPRESS_CLIENT_ID,
     WORDPRESS_CLIENT_SECRET: process.env.NUXT_WORDPRESS_CLIENT_SECRET,
+    public: {
+      // Viewer OAuth providers for fan pages (B4). Only advertised when the
+      // deployment sets the provider's client id + secret; see
+      // packages/auth/lib/auth.ts.
+      twitchOAuthEnabled: Boolean(process.env.NUXT_TWITCH_CLIENT_ID && process.env.NUXT_TWITCH_CLIENT_SECRET),
+      kickOAuthEnabled: Boolean(process.env.NUXT_KICK_CLIENT_ID && process.env.NUXT_KICK_CLIENT_SECRET),
+    },
   },
 
   extends: [

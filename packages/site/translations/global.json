@@ -123,7 +123,8 @@
         "videoSilence": "Remove silence from videos online",
         "textBehindImage": "Create text-behind-image edits free",
         "playground": "Experiment with UI and components"
-      }
+      },
+      "livestreamers": "Livestreamers"
     },
     "footer": {
       "description": "We're on a mission to transform the way teams collaborate and build products together. Join us in shaping the future of work.",
@@ -467,7 +468,8 @@
         "videoSilence": "Elimina silencios de vídeos",
         "textBehindImage": "Texto detrás de la imagen gratis",
         "playground": "Experimenta con UI y componentes"
-      }
+      },
+      "livestreamers": "Streamers en vivo"
     },
     "footer": {
       "description": "Estamos en una misión para transformar la forma en que los equipos colaboran y construyen productos juntos. Únete a nosotros para dar forma al futuro del trabajo.",
@@ -811,7 +813,8 @@
         "videoSilence": "Stille aus Videos entfernen",
         "textBehindImage": "Text hinter Bildern kostenlos",
         "playground": "Mit UI und Komponenten experimentieren"
-      }
+      },
+      "livestreamers": "Livestreamer"
     },
     "footer": {
       "description": "Wir sind auf einer Mission, die Art und Weise zu transformieren, wie Teams zusammenarbeiten und Produkte bauen. Schließen Sie sich uns an, um die Zukunft der Arbeit zu gestalten.",
@@ -1155,7 +1158,8 @@
         "videoSilence": "Supprimez les silences des vidéos",
         "textBehindImage": "Texte derrière l’image gratuit",
         "playground": "Expérimentez l’UI et les composants"
-      }
+      },
+      "livestreamers": "Streamers en direct"
     },
     "footer": {
       "description": "Nous sommes en mission pour transformer la façon dont les équipes collaborent et construisent des produits ensemble. Rejoignez-nous pour façonner l'avenir du travail.",

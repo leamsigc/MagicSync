@@ -65,6 +65,57 @@ MagicSync for the API key's business. Returns `{ id, platform, accountId,
 accountName, isActive, tokenExpiresAt }`; tokens are never exposed. This is the
 account picker for "where do I go live?".
 
+### Connect (browser handoff)
+
+The app never pastes an API key by hand: it opens the browser, the user
+signs in and picks a business, and the key is handed back through a
+one-time handoff. The key is **never** put in a URL or written to a log.
+
+`POST /api/v1/live/connect` — session-authenticated (Better Auth cookie;
+the live middleware also accepts API keys, but this handler requires a
+session via `checkUserIsLogin`). Body:
+```json
+{ "businessId": "...", "name": "MagicSync Live", "state": "<app-generated 32-byte hex>" }
+```
+`name` defaults to `"MagicSync Live"` and the key expires after 90 days.
+Ownership is checked with `requireBusinessOwner`; the business org is
+resolved/created via `businessOrgService` and the key is created with
+`apiKeyService.createApiKey`. The response **does not contain the key**:
+```json
+{ "handoffId": "...", "businessId": "...", "businessName": "...",
+  "keyId": "...", "expiresAt": "..." }
+```
+`state` is the app-generated 32-byte random hex string the picker page
+received in its own query string; it is stored as the expected state for
+the handoff. When omitted, the server generates one and returns it in the
+response.
+
+The picker page (`/app/connect-live?state=...`) then redirects the
+browser to the app:
+```
+magicsync://connect?handoff=<handoffId>&state=<state>
+```
+Only the handoff id and state travel in the deep link — never the key.
+
+`POST /api/v1/live/connect/redeem` — public (no session; exempted in
+`0002.live-auth.ts`). Body: `{ "handoffId": "...", "state": "..." }`.
+The `state` must exactly match the stored expected state (constant-time
+comparison; 403 on mismatch, and the row is kept so a guessing attempt
+cannot burn the legitimate handoff). On success the key is returned
+**once** and the handoff row is deleted:
+```json
+{ "key": "...", "businessId": "...", "businessName": "...", "keyId": "..." }
+```
+Expired handoffs (past `expiresAt`, 5-minute TTL) are deleted and return
+410; unknown ids return 404. Replay after a successful redeem returns
+404 because the row is gone.
+
+Security model: Better Auth hashes stored API keys, so the server cannot
+recover the plaintext later — the handoff row therefore stores it, but
+only for 5 minutes, single-use, under a 256-bit random hex id, deleted on
+redeem/expire, and never logged. The `state` binds the redeem to the app
+instance that started the flow.
+
 ### Destinations
 
 `POST /api/v1/live/sessions/:id/destinations`
@@ -125,8 +176,9 @@ newest 12 messages, author in accent color).
 | `live_chat_messages` | normalized comments; unique `(session, platform, externalId)` |
 | `live_chat_poll_state` | per-session/platform comment cursor |
 | `live_overlay_tokens` | overlay token, session, expiry |
+| `live_connect_handoffs` | one-time browser-connect handoff: 256-bit id, key id, business, plaintext key (5-minute TTL, single-use, deleted on redeem/expire — see Connect), expected state, expiry |
 
-Migration: `packages/db/db/migrations/0015_live_tables.sql`.
+Migration: `packages/db/db/migrations/0015_live_tables.sql` (`live_connect_handoffs` is added by `0017_live_connect_handoff.sql`).
 
 ## 7. Chat relay
 
@@ -144,6 +196,11 @@ Migration: `packages/db/db/migrations/0015_live_tables.sql`.
 - Settings → MagicSync cloud: **default base URL `https://magicsync.dev/`**, one
   editable field so a self-hosted instance can be used; API key in the platform
   secure store; "Test connection".
+- Connect: generate a 32-byte random hex `state`, open
+  `/app/connect-live?state=<state>` in the browser; on the
+  `magicsync://connect?handoff=<id>&state=<state>` deep link, redeem the
+  handoff (`POST /api/v1/live/connect/redeem`) once and store the returned
+  key in the platform secure store. The key never appears in a URL.
 - Creating a session/live when connected and enabled asks "Where do you want to
   go live?": the app fetches `GET /api/v1/live/accounts`, shows the connected
   accounts (Facebook Pages), lets the user pick one, and asks for the **live

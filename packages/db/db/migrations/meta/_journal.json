@@ -113,6 +113,41 @@
       "when": 1796943909047,
       "tag": "0015_live_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1798658971000,
+      "tag": "0016_fan_tip_travel_remote",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1798740260871,
+      "tag": "0017_live_connect_handoff",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798837537539,
+      "tag": "0018_live_fan_page_business_unique",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1800000000000,
+      "tag": "0019_live_archive_urls",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1800000000001,
+      "tag": "0020_live_fan_credits",
+      "breakpoints": true
     }
   ]
 }

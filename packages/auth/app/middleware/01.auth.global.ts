@@ -38,7 +38,14 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (neverLoaded || stale) await fetchSession()
 
   if (!loggedIn.value) {
-    if (area === 'app') return navigateTo(localePath('/login'))
+    if (area === 'app') {
+      // Preserve the full target (path + query, e.g.
+      // `/app/connect-live?state=<hex>`) so a visitor who logs in returns to
+      // the page that sent them here — the browser-connect picker depends on
+      // the `state` query surviving the login round-trip.
+      const loginPath = localePath('/login')
+      return navigateTo(`${loginPath}?redirect=${encodeURIComponent(to.fullPath)}`)
+    }
     return
   }
   if (area === 'auth') return navigateTo(localePath(stripLocalePrefix(resumeRedirect(to.query.redirect))))

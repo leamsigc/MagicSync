@@ -8,7 +8,7 @@ export interface Connection {
   name: string;
   icon: string;
   url: string;
-  platform: 'facebook' | 'instagram' | 'instagram-standalone' | 'twitter' | 'tiktok' | 'google' | 'googlemybusiness' | 'discord' | 'linkedin' | 'linkedin-page' | 'threads' | 'youtube' | 'bluesky' | 'devto' | 'dribbble' | 'reddit' | 'snapchat' | 'wordpress' | 'github' | 'devnull';
+  platform: 'facebook' | 'instagram' | 'instagram-standalone' | 'twitter' | 'tiktok' | 'google' | 'googlemybusiness' | 'discord' | 'linkedin' | 'linkedin-page' | 'threads' | 'youtube' | 'bluesky' | 'devto' | 'dribbble' | 'reddit' | 'snapchat' | 'wordpress' | 'github' | 'devnull' | 'twitch' | 'kick';
   authType?: 'better-auth' | 'manual-oauth' | 'api-key';
   active?: boolean
 }
@@ -33,6 +33,7 @@ export const useConnectionManager = () => {
   const facebookPages = ref<FacebookPage[]>([]);
   const router = useRouter();
   const activeBusinessId = ref<string>('');
+  const runtime = useRuntimeConfig();
   const setConnectionList = () => {
     connectionList.value = [
       // Better Auth OAuth platforms (native support)
@@ -43,7 +44,9 @@ export const useConnectionManager = () => {
       { name: 'Google Business', icon: 'logos:google-icon', url: '#', platform: "googlemybusiness", authType: 'manual-oauth', active: true },
       { name: 'LinkedIn', icon: 'logos:linkedin-icon', url: '#', platform: "linkedin", authType: 'better-auth', active: true },
       { name: 'X (Twitter)', icon: 'logos:twitter', url: '#', platform: "twitter", authType: 'better-auth', active: true },
-      { name: 'TikTok', icon: 'logos:tiktok-icon', url: '#', platform: "tiktok", authType: 'better-auth', active: false },
+      { name: 'TikTok', icon: 'logos:tiktok-icon', url: '#', platform: "tiktok", authType: 'better-auth', active: true },
+      { name: 'Twitch', icon: 'logos:twitch', url: '#', platform: 'twitch', authType: 'better-auth', active: Boolean((runtime.public as any)?.twitchOAuthEnabled) },
+      { name: 'Kick', icon: 'simple-icons:kick', url: '#', platform: 'kick', authType: 'better-auth', active: Boolean((runtime.public as any)?.kickOAuthEnabled) },
       { name: 'Discord', icon: 'logos:discord-icon', url: '#', platform: "discord", authType: 'better-auth', active: false },
       { name: 'Reddit', icon: 'logos:reddit-icon', url: '#', platform: "reddit", authType: 'better-auth', active: false },
       { name: 'YouTube', icon: 'logos:youtube-icon', url: '#', platform: "youtube", authType: 'manual-oauth', active: true },

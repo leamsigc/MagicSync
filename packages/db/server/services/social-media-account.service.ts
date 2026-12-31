@@ -30,6 +30,8 @@ export type SocialMediaPlatform =
   | 'reddit'
   | 'snapchat'
   | 'wordpress'
+  | 'twitch'
+  | 'kick'
   | 'devnull'
 
 export interface CreateSocialMediaAccountData {

@@ -1,0 +1,16 @@
+{
+  "name": "@local-monorepo/relay",
+  "type": "module",
+  "version": "0.0.1",
+  "description": "MagicSync.dev gateway relay: bonded UDP legs reassembled and forwarded to a TCP ingest.",
+  "bin": {
+    "gateway-relay": "./src/gateway-relay.ts"
+  },
+  "scripts": {
+    "start": "node src/gateway-relay.ts",
+    "test": "node --test test/*.test.ts"
+  },
+  "engines": {
+    "node": ">=22.6"
+  }
+}

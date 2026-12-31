@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import { apiKeyService } from '#layers/BaseAuth/server/services/api-key.service'
 import { resolveRequestSession } from '#layers/BaseAuth/server/utils/request-session'
+import { liveAuthContextFromApiKey } from './live-auth-context'
 
 /**
  * Auth context for the /api/v1/live surface.
@@ -33,13 +34,15 @@ export async function requireLiveAuth(event: H3Event): Promise<LiveAuthContext> 
         statusMessage: result.error?.message ?? 'Invalid API key'
       })
     }
-    const context: LiveAuthContext = {
+    // Org-scoped keys carry no user_id; act as the verified business owner
+    // (see live-auth-context.ts).
+    const context: LiveAuthContext = liveAuthContextFromApiKey({
       userId: result.context.userId,
+      ownerUserId: result.context.ownerUserId,
       businessId: result.context.businessId,
       orgId: result.context.orgId,
-      keyId: result.context.keyId,
-      via: 'api-key'
-    }
+      keyId: result.context.keyId
+    })
     ;(event.context as Record<string, unknown>)[CONTEXT_KEY] = context
     return context
   }

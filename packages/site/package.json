@@ -40,6 +40,7 @@
     "@local-monorepo/content": "workspace:*",
     "@local-monorepo/db": "workspace:*",
     "@local-monorepo/email": "workspace:*",
+    "@local-monorepo/live": "workspace:*",
     "@local-monorepo/scheduler": "workspace:*",
     "@local-monorepo/templates": "workspace:*",
     "@local-monorepo/tools": "workspace:*",
@@ -51,6 +52,7 @@
     "consola": "catalog:",
     "driver.js": "catalog:",
     "evlog": "catalog:",
+    "leaflet": "^1.9.4",
     "nuxt": "catalog:",
     "nuxt-umami": "catalog:",
     "tailwindcss": "catalog:",
@@ -58,8 +60,7 @@
     "unhead": "catalog:",
     "vue": "catalog:",
     "vue-router": "catalog:",
-    "zod": "catalog:",
-    "@local-monorepo/live": "workspace:*"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@libsql/client": "catalog:",
@@ -67,6 +68,7 @@
     "@nuxt/vite-builder": "catalog:",
     "@nuxtjs/seo": "catalog:",
     "@playwright/test": "catalog:",
+    "@types/leaflet": "^1.9.23",
     "nuxt-site-config": "catalog:",
     "nuxtseo-devtools-host": "catalog:",
     "sharp": "catalog:"

@@ -84,6 +84,12 @@ export const useNavigationLinks = () => {
       active: route.path.startsWith(`/tools`) || route.path.startsWith('/app/ai-tools') || route.path.startsWith('/app/chat') || route.path.startsWith('/playground'),
       children: tools.value,
     },
+    {
+      label: t('navigation.livestreamers'),
+      icon: 'i-lucide-radio',
+      to: '/livestreamers',
+      active: route.path.startsWith('/livestreamers') || route.path.startsWith('/live-map') || route.path.startsWith('/f/') || route.path.startsWith('/t/'),
+    },
   ])
 
   const footerLinks = computed(() => ({

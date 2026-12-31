@@ -49,6 +49,48 @@ export const useDashboardNavigation = () => {
     ]
   }
 
+  // Livestream pages: the hub, the public streamer directory/map, and the
+  // active business's fan page, places and remote monitor. Business-scoped
+  // links fall back to the business selector when no business is active so a
+  // click never lands on `/app/business/undefined/...`.
+  const liveChildren = (m: typeof menu.en): NavigationMenuItem[] => {
+    const businessId = activeBusinessId.value
+    const businessLive = (segment: string) =>
+      businessId ? `/app/business/${businessId}/live/${segment}` : '/app/business'
+    return [
+      {
+        label: m.menu.livestreamExplore,
+        to: '/app/live',
+        icon: 'i-lucide-radio-tower'
+      },
+      {
+        label: m.menu.livestreamDirectory,
+        to: '/livestreamers',
+        icon: 'i-lucide-users'
+      },
+      {
+        label: m.menu.livestreamMap,
+        to: '/live-map',
+        icon: 'i-lucide-map'
+      },
+      {
+        label: m.menu.livestreamFanPage,
+        to: businessLive('fan'),
+        icon: 'i-lucide-star'
+      },
+      {
+        label: m.menu.livestreamPlaces,
+        to: businessLive('places'),
+        icon: 'i-lucide-map-pin'
+      },
+      {
+        label: m.menu.livestreamRemote,
+        to: businessLive('remote'),
+        icon: 'i-lucide-monitor'
+      }
+    ]
+  }
+
   const navigationLinks = computed<NavigationMenuItem[]>(() => {
     const m = menuItems.value
 
@@ -141,6 +183,15 @@ export const useDashboardNavigation = () => {
         icon: 'i-lucide-message-square',
         to: '/app/chat',
         active: route.path.startsWith('/app/chat')
+      },
+      {
+        label: m.menu.livestream,
+        icon: 'i-lucide-radio',
+        to: '/app/live',
+        active: route.path.startsWith('/app/live')
+          || (route.path.startsWith('/app/business') && route.path.includes('/live/')),
+        defaultOpen: false,
+        children: liveChildren(m)
       },
 
       // ── Content ────────────────────────────────────────────

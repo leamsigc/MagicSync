@@ -17,6 +17,8 @@ export type SocialMediaPlatform = 'default'
   | 'reddit'
   | 'snapchat'
   | 'wordpress'
+  | 'twitch'
+  | 'kick'
 
 /**
  * Composable for getting platform icon names
@@ -42,6 +44,8 @@ export const usePlatformIcons = () => {
     devto: 'simple-icons:devdotto',
     wordpress: 'logos:wordpress-icon',
     snapchat: 'logos:snapchat-icon',
+    twitch: 'logos:twitch',
+    kick: 'simple-icons:kick',
     'instagram-standalone': 'logos:instagram-icon',
     default: "i-lucide-globe",
     "linkedin-page": "logos:linkedin-icon",

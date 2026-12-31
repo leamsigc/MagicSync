@@ -29,7 +29,9 @@ export const socialMediaAccounts = sqliteTable('social_media_accounts', {
       'dribbble',
       'reddit',
       'snapchat',
-      'wordpress'
+      'wordpress',
+      'twitch',
+      'kick'
     ]
   }).notNull(),
   accountId: text('account_id').notNull(),

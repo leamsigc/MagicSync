@@ -71,20 +71,39 @@ const fields = computed<AuthFormField[]>(() => [{
   type: 'checkbox'
 }])
 
-const providers = [{
-  label: t('buttons.continue_with_google'),
-  icon: 'i-simple-icons-google',
-  onClick: signInWithGoogle
-}, {
-  label: t('buttons.continue_with_facebook'),
-  icon: 'i-simple-icons-facebook',
-  onClick: signInWithFacebook
-}, {
-  label: t('buttons.continue_with_linkedin'),
-  icon: 'i-simple-icons-linkedin',
-  onClick: signInWithLinkedIn
-},
-]
+const config = useRuntimeConfig()
+
+const providers = computed(() => [
+  {
+    label: t('buttons.continue_with_google'),
+    icon: 'i-simple-icons-google',
+    onClick: signInWithGoogle
+  }, {
+    label: t('buttons.continue_with_facebook'),
+    icon: 'i-simple-icons-facebook',
+    onClick: signInWithFacebook
+  }, {
+    label: t('buttons.continue_with_linkedin'),
+    icon: 'i-simple-icons-linkedin',
+    onClick: signInWithLinkedIn
+  },
+  // Twitch/Kick viewer login (fan pages, B4) — shown only when the deployment
+  // has the provider's env pair set; the provider is only registered then too.
+  ...(config.public.twitchOAuthEnabled
+    ? [{
+        label: t('buttons.continue_with_twitch'),
+        icon: 'i-simple-icons-twitch',
+        onClick: signInWithTwitch
+      }]
+    : []),
+  ...(config.public.kickOAuthEnabled
+    ? [{
+        label: t('buttons.continue_with_kick'),
+        icon: 'i-simple-icons-kick',
+        onClick: signInWithKick
+      }]
+    : []),
+])
 
 const schema = z.object({
   email: z.email('Invalid email'),
@@ -98,6 +117,16 @@ const schema = z.object({
  */
 const OAUTH_ERROR_CALLBACK = '/api/v1/social-accounts/oauth-error'
 
+/**
+ * Carry the intended post-login target (e.g. the browser-connect picker with
+ * its `state` query) through a failed OAuth round-trip, so the login page can
+ * resume it after the visitor retries instead of dropping to `/app`.
+ */
+const errorCallbackUrl = computed(() => {
+  const redirect = encodeURIComponent(props.redirectUrl || '/app/')
+  return `${OAUTH_ERROR_CALLBACK}?redirect=${redirect}`
+})
+
 type Schema = z.output<typeof schema>
 
 async function onSubmit(payload: FormSubmitEvent<Schema>) {
@@ -105,34 +134,27 @@ async function onSubmit(payload: FormSubmitEvent<Schema>) {
 }
 
 async function HandleLoginUser(email: string, password: string) {
-  add({
-    title: t('coming_soon.title'),
-    description: t('coming_soon.description'),
-    color: 'info'
-  })
-  return;
-  // TODO: For now only google is available
-  await signIn.email({
-    email,
-    password,
-    callbackURL: props.redirectUrl,
-    fetchOptions: {
-      onError: (context: any) => {
-        add({
-          title: t('messages.login_error'),
-          description: context?.error?.message || t('messages.check_credentials'),
-          color: 'error'
-        })
-      }
-    }
-  })
+  const { error } = await signIn.email({ email, password })
+  if (error) {
+    add({
+      title: t('messages.login_error'),
+      description: error.message || t('messages.check_credentials'),
+      color: 'error'
+    })
+    return
+  }
+  // Only ever navigate to a local path (never an open redirect).
+  const target = props.redirectUrl.startsWith('/') && !props.redirectUrl.startsWith('//')
+    ? props.redirectUrl
+    : '/app/'
+  await navigateTo(target)
 }
 
 async function signInWithGoogle() {
   await signIn.social({
     provider: 'google',
     callbackURL: props.redirectUrl,
-    errorCallbackURL: OAUTH_ERROR_CALLBACK,
+    errorCallbackURL: errorCallbackUrl.value,
     fetchOptions: {
       onError: (context: any) => {
         add({
@@ -149,7 +171,7 @@ async function signInWithFacebook() {
   await signIn.social({
     provider: 'facebook',
     callbackURL: props.redirectUrl,
-    errorCallbackURL: OAUTH_ERROR_CALLBACK,
+    errorCallbackURL: errorCallbackUrl.value,
     fetchOptions: {
       onError: (context: any) => {
         add({
@@ -166,7 +188,41 @@ async function signInWithLinkedIn() {
   await signIn.social({
     provider: 'linkedin',
     callbackURL: props.redirectUrl,
-    errorCallbackURL: OAUTH_ERROR_CALLBACK,
+    errorCallbackURL: errorCallbackUrl.value,
+    fetchOptions: {
+      onError: (context: any) => {
+        add({
+          title: t('messages.login_error'),
+          description: context?.error?.message || t('messages.check_credentials'),
+          color: 'error'
+        })
+      }
+    }
+  })
+}
+
+async function signInWithTwitch() {
+  await signIn.social({
+    provider: 'twitch',
+    callbackURL: props.redirectUrl,
+    errorCallbackURL: errorCallbackUrl.value,
+    fetchOptions: {
+      onError: (context: any) => {
+        add({
+          title: t('messages.login_error'),
+          description: context?.error?.message || t('messages.check_credentials'),
+          color: 'error'
+        })
+      }
+    }
+  })
+}
+
+async function signInWithKick() {
+  await signIn.social({
+    provider: 'kick',
+    callbackURL: props.redirectUrl,
+    errorCallbackURL: errorCallbackUrl.value,
     fetchOptions: {
       onError: (context: any) => {
         add({

@@ -84,7 +84,7 @@ export default defineEventHandler(async (event) => {
     // Define Better Auth supported platforms (native + Generic OAuth)
     const betterAuthPlatforms: SocialMediaPlatform[] = [
       'facebook', 'instagram', 'threads', 'google', 'googlemybusiness',
-      'reddit', 'discord', 'linkedin', 'linkedin-page', 'twitter', 'youtube', 'tiktok', 'dribbble'
+      'reddit', 'discord', 'linkedin', 'linkedin-page', 'twitter', 'youtube', 'tiktok', 'dribbble', 'twitch', 'kick'
     ]
 
     if (!betterAuthPlatforms.includes(platform)) {

@@ -50,6 +50,18 @@ export default defineEventHandler(async (event) => {
     errorDescription: description,
   })
 
+  // Preserve the post-login target (e.g. /app/connect-live?state=…) through
+  // the failed OAuth round-trip, so the retry returns there. Only local
+  // absolute paths are accepted (never an open redirect).
+  const rawRedirect = typeof query.redirect === 'string' ? query.redirect : ''
+  const safeRedirect = rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
+    ? rawRedirect
+    : ''
+
   const landing = await landingPath(event)
-  return sendRedirect(event, `${landing}?error=${encodeURIComponent(error)}`)
+  const errorQuery = `error=${encodeURIComponent(error)}`
+  const query_ = landing === '/login' && safeRedirect
+    ? `${errorQuery}&redirect=${encodeURIComponent(safeRedirect)}`
+    : errorQuery
+  return sendRedirect(event, `${landing}?${query_}`)
 })

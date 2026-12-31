@@ -339,7 +339,7 @@ export const auth = betterAuth({
       allowDifferentEmails: true,
       updateUserInfoOnLink: true,
       allowUnlinkingAll: false,
-      trustedProviders: ['google', 'google-drive', 'googlemybusiness', 'facebook', 'email-password', 'linkedin', 'linkedin-page', 'twitter', 'tiktok', 'threads', 'youtube', 'reddit', 'discord', 'dribbble', 'instagram', 'x', 'canva', 'snapchat', 'github'],
+      trustedProviders: ['google', 'google-drive', 'googlemybusiness', 'facebook', 'email-password', 'linkedin', 'linkedin-page', 'twitter', 'tiktok', 'threads', 'youtube', 'reddit', 'discord', 'dribbble', 'instagram', 'x', 'canva', 'snapchat', 'github', 'twitch', 'kick'],
     },
   },
   socialProviders: {
@@ -688,6 +688,83 @@ export const auth = betterAuth({
           scopes: ['public', 'upload'],
           pkce: true,
         },
+        // Twitch OAuth — viewer login for fan pages (B4). Only registered when
+        // both NUXT_TWITCH_CLIENT_ID and NUXT_TWITCH_CLIENT_SECRET are set;
+        // Google remains the fallback when unset.
+        ...(process.env.NUXT_TWITCH_CLIENT_ID && process.env.NUXT_TWITCH_CLIENT_SECRET
+          ? [{
+              providerId: 'twitch',
+              clientId: process.env.NUXT_TWITCH_CLIENT_ID as string,
+              clientSecret: process.env.NUXT_TWITCH_CLIENT_SECRET as string,
+              authorizationUrl: 'https://id.twitch.tv/oauth2/authorize',
+              tokenUrl: 'https://id.twitch.tv/oauth2/token',
+              userInfoUrl: 'https://api.twitch.tv/helix/users',
+              scopes: ['user:read:email', 'channel:read:stream_key'],
+              pkce: true,
+              getUserInfo: async (tokens) => {
+                const response: any = await $fetch('https://api.twitch.tv/helix/users', {
+                  method: 'GET',
+                  headers: { Authorization: `Bearer ${tokens.accessToken}`, 'Client-Id': process.env.NUXT_TWITCH_CLIENT_ID as string },
+                  ignoreResponseError: true
+                });
+                const userInfo = response?.data?.[0];
+                if (!userInfo?.id) return null;
+                return {
+                  ...userInfo,
+                  id: userInfo.id,
+                  name: userInfo.display_name || userInfo.login,
+                  email: userInfo.email || `${userInfo.login}@twitch.tv`,
+                  emailVerified: true,
+                  image: userInfo.profile_image_url
+                };
+              },
+              mapProfileToUser: (profile: any) => ({
+                ...profile,
+                image: profile.profile_image_url,
+                email: profile.email || `${profile.login || profile.id}@twitch.tv`,
+                emailVerified: true
+              })
+            }]
+          : []),
+        // Kick OAuth — viewer login for fan pages (B4). Only registered when
+        // both NUXT_KICK_CLIENT_ID and NUXT_KICK_CLIENT_SECRET are set;
+        // Google remains the fallback when unset.
+        ...(process.env.NUXT_KICK_CLIENT_ID && process.env.NUXT_KICK_CLIENT_SECRET
+          ? [{
+              providerId: 'kick',
+              clientId: process.env.NUXT_KICK_CLIENT_ID as string,
+              clientSecret: process.env.NUXT_KICK_CLIENT_SECRET as string,
+              authorizationUrl: 'https://kick.com/oauth/authorize',
+              tokenUrl: 'https://kick.com/oauth/token',
+              userInfoUrl: 'https://api.kick.com/public/v1/users',
+              scopes: ['user:read'],
+              pkce: true,
+              getUserInfo: async (tokens) => {
+                const response: any = await $fetch('https://api.kick.com/public/v1/users', {
+                  method: 'GET',
+                  headers: { Authorization: `Bearer ${tokens.accessToken}` },
+                  ignoreResponseError: true
+                });
+                const userInfo = response?.data?.[0] ?? response?.data ?? response;
+                if (!userInfo?.id) return null;
+                return {
+                  ...userInfo,
+                  id: String(userInfo.id),
+                  name: userInfo.username || userInfo.name,
+                  email: userInfo.email || `${userInfo.username || userInfo.id}@kick.com`,
+                  emailVerified: true,
+                  image: userInfo.profile_picture || userInfo.image
+                };
+              },
+              mapProfileToUser: (profile: any) => ({
+                ...profile,
+                id: String(profile.id),
+                image: profile.profile_picture || profile.image,
+                email: profile.email || `${profile.username || profile.id}@kick.com`,
+                emailVerified: true
+              })
+            }]
+          : []),
         // Wordpress OAuth - not natively supported
         {
           providerId: 'wordpress',
@@ -1033,6 +1110,85 @@ export const auth = betterAuth({
                 details: `youtube from YOUTUBE`,
               })
 
+              return;
+            }
+
+            // Twitch (genericOAuth)
+            if (account.providerId === "twitch") {
+              const response: any = await $fetch('https://api.twitch.tv/helix/users', {
+                headers: {
+                  Authorization: `Bearer ${account.accessToken}`,
+                  'Client-Id': process.env.NUXT_TWITCH_CLIENT_ID as string
+                },
+              });
+              const u = response?.data?.[0];
+              if (!u?.id) {
+                console.warn('[auth] Twitch profile missing id; skipping social account creation');
+              } else {
+                await socialMediaAccountService.createOrUpdateAccountFromAuth({
+                  id: String(u.id),
+                  name: u.display_name || u.login,
+                  access_token: account.accessToken as string,
+                  refresh_token: account.refreshToken ?? undefined,
+                  tokenExpiresAt: account.accessTokenExpiresAt
+                    ? new Date(account.accessTokenExpiresAt)
+                    : undefined,
+                  picture: u.profile_image_url || '',
+                  username: u.login || '',
+                  platformId: 'twitch',
+                  user: user as schema.User
+                });
+              }
+              await logAuditService.logAuditEvent({
+                userId: ctx?.context.session?.user.id,
+                category: 'after:create',
+                action: 'AUTH_CREATE_SOCIAL_MEDIA',
+                targetType: 'twitch',
+                targetId: account.id,
+                ipAddress: "",
+                userAgent: "",
+                status: 'success',
+                details: `twitch_user_id=${u?.id ?? 'unknown'} login=${u?.login ?? 'unknown'} from TWITCH`,
+              })
+              return;
+            }
+
+            // Kick (genericOAuth)
+            if (account.providerId === "kick") {
+              const response: any = await $fetch('https://api.kick.com/public/v1/users', {
+                headers: {
+                  Authorization: `Bearer ${account.accessToken}`,
+                },
+              });
+              const k = response?.data?.[0] ?? response?.data ?? response;
+              if (!k?.id) {
+                console.warn('[auth] Kick profile missing id; skipping social account creation');
+              } else {
+                await socialMediaAccountService.createOrUpdateAccountFromAuth({
+                  id: String(k.id),
+                  name: k.username || k.name,
+                  access_token: account.accessToken as string,
+                  refresh_token: account.refreshToken ?? undefined,
+                  tokenExpiresAt: account.accessTokenExpiresAt
+                    ? new Date(account.accessTokenExpiresAt)
+                    : undefined,
+                  picture: k.profile_picture || k.image || '',
+                  username: k.username || k.name || '',
+                  platformId: 'kick',
+                  user: user as schema.User
+                });
+              }
+              await logAuditService.logAuditEvent({
+                userId: ctx?.context.session?.user.id,
+                category: 'after:create',
+                action: 'AUTH_CREATE_SOCIAL_MEDIA',
+                targetType: 'kick',
+                targetId: account.id,
+                ipAddress: "",
+                userAgent: "",
+                status: 'success',
+                details: `kick_user_id=${k?.id ?? 'unknown'} username=${k?.username ?? k?.name ?? 'unknown'} from KICK`,
+              })
               return;
             }
 

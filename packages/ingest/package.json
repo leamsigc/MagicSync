@@ -1,0 +1,1 @@
+{"name":"@local-monorepo/ingest","type":"module","scripts":{"test":"node --test test/*.test.ts","start":"node src/ingest.ts"}}
